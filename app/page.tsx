@@ -1,69 +1,85 @@
-import Image from "next/image";
+import Link from 'next/link';
+import {
+  Wallet,
+  CalendarClock,
+  StickyNote,
+  BookHeart,
+  Bug,
+  FolderKanban,
+  Grid3X3,
+  UtensilsCrossed,
+  Stethoscope,
+  BookOpen,
+  Dumbbell,
+  Plane,
+  Star,
+  GraduationCap,
+  Cpu,
+} from 'lucide-react';
+import MechaOwlIcon from '@/components/MechaOwlIcon';
 
-export default function Home() {
+const MENU_ITEMS = [
+  { href: '/ledger', label: '가계부', icon: Wallet, color: 'text-emerald-600', ready: true },
+  { href: '/planner', label: '플래너', icon: CalendarClock, color: 'text-blue-600', ready: false },
+  { href: '/memo', label: '메모', icon: StickyNote, color: 'text-amber-500', ready: false },
+  { href: '/diary', label: '일기', icon: BookHeart, color: 'text-rose-500', ready: false },
+  { href: '/bugs', label: '버그 리스트', icon: Bug, color: 'text-red-600', ready: false },
+  { href: '/projects', label: '프로젝트', icon: FolderKanban, color: 'text-indigo-600', ready: false },
+  { href: '/mandalart', label: '만다라트', icon: Grid3X3, color: 'text-violet-600', ready: false },
+  { href: '/recipes', label: '레시피', icon: UtensilsCrossed, color: 'text-orange-500', ready: false },
+  { href: '/medical', label: '의료 기록', icon: Stethoscope, color: 'text-teal-600', ready: false },
+  { href: '/books', label: '독서', icon: BookOpen, color: 'text-cyan-600', ready: false },
+  { href: '/workout', label: '운동 기록', icon: Dumbbell, color: 'text-sky-600', ready: false },
+  { href: '/travel', label: '여행 기록', icon: Plane, color: 'text-blue-500', ready: false },
+  { href: '/reviews', label: '리뷰', icon: Star, color: 'text-yellow-500', ready: false },
+  { href: '/study', label: '스터디', icon: GraduationCap, color: 'text-purple-600', ready: false },
+  { href: '/programs', label: '프로그램', icon: Cpu, color: 'text-slate-700', ready: false },
+];
+
+export default function HomePage() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <main className="min-h-screen bg-[#f5f6f8] px-5 py-12 md:py-16">
+      <div className="max-w-4xl mx-auto">
+        {/* 상단 브랜드 헤더 + 기계 부엉이 마스코트 */}
+        <header className="flex flex-col items-center justify-center mb-12">
+          <div className="flex items-center gap-3.5">
+            <MechaOwlIcon className="w-12 h-12 md:w-14 md:h-14 drop-shadow-sm" />
+            <h1 className="text-3xl md:text-4xl font-black tracking-[0.14em] text-[#0f172a]">
+              MEKA-FURURU
+            </h1>
+          </div>
+          <p className="mt-2 text-xs font-semibold tracking-widest text-slate-400 uppercase">
+            Personal Life Archive &amp; Dashboard
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+        </header>
+
+        {/* 15개 모듈 카드 그리드 */}
+        <section className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 md:gap-6">
+          {MENU_ITEMS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="group relative bg-white rounded-3xl p-6 h-40 md:h-44 flex flex-col items-center justify-center gap-3.5 shadow-[0_6px_24px_rgba(15,23,42,0.06)] hover:shadow-[0_12px_30px_rgba(15,23,42,0.12)] hover:-translate-y-1 transition-all duration-200 border border-slate-100"
+              >
+                {!item.ready && (
+                  <span className="absolute top-3 right-3 text-[10px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
+                    준비중
+                  </span>
+                )}
+                <Icon
+                  className={`w-10 h-10 ${item.color} group-hover:scale-110 transition-transform duration-200`}
+                  strokeWidth={2}
+                />
+                <span className="text-[15px] font-extrabold text-slate-800 tracking-tight">
+                  {item.label}
+                </span>
+              </Link>
+            );
+          })}
+        </section>
+      </div>
+    </main>
   );
 }
