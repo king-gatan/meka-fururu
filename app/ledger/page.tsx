@@ -30,12 +30,19 @@ import {
 
 type ActiveTab = 'ledger' | 'monthly' | 'yearly';
 type ActionMode = 'view' | 'edit' | 'delete';
-type EditableColumn = 'tx_date' | 'tx_type' | 'amount' | 'category_id' | 'merchant' | 'title' | 'memo';
+type EditableColumn =
+  | 'tx_date'
+  | 'tx_type'
+  | 'amount'
+  | 'category_id'
+  | 'merchant'
+  | 'title'
+  | 'memo';
 
 export default function LedgerPage() {
-  const now = useMemo(() => new Date(), []);
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth() + 1);
+  const [year, setYear] = useState<number | null>(null);
+  const [month, setMonth] = useState<number | null>(null);
+  const [todayStr, setTodayStr] = useState<string>('');
   const [activeTab, setActiveTab] = useState<ActiveTab>('ledger');
   const [actionMode, setActionMode] = useState<ActionMode>('view');
 
@@ -54,8 +61,22 @@ export default function LedgerPage() {
   const [modalTargetTx, setModalTargetTx] = useState<LedgerTransaction | null>(null);
 
   // 인라인 셀 편집 상태
-  const [editingCell, setEditingCell] = useState<{ id: string; col: EditableColumn } | null>(null);
+  const [editingCell, setEditingCell] = useState<{
+    id: string;
+    col: EditableColumn;
+  } | null>(null);
   const [editDraft, setEditDraft] = useState('');
+
+  // 클라이언트 마운트 시점에만 현재 연·월·오늘 날짜 계산
+  useEffect(() => {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = d.getMonth() + 1;
+    const day = d.getDate();
+    setYear(y);
+    setMonth(m);
+    setTodayStr(`${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`);
+  }, []);
 
   const accountMap = useMemo(() => {
     const m = new Map<string, LedgerAccount>();
@@ -76,7 +97,9 @@ export default function LedgerPage() {
       const [accRes, catRes] = await Promise.all([
         supabase
           .from('ledger_accounts')
-          .select('id, name, account_group, account_type, institution, currency, is_active, sort_order')
+          .select(
+            'id, name, account_group, account_type, institution, currency, is_active, sort_order'
+          )
           .order('sort_order', { ascending: true })
           .order('name', { ascending: true }),
         supabase
@@ -98,6 +121,8 @@ export default function LedgerPage() {
 
   // 2. 선택 기간 + 비교 기간(전월 또는 전년) 트랜잭션 조회
   const fetchTransactions = useCallback(async () => {
+    if (year === null || month === null) return;
+
     setIsDataLoading(true);
     setErrorMsg('');
 
@@ -178,9 +203,10 @@ export default function LedgerPage() {
 
   // 이전/다음 기간 이동
   const handleMovePeriod = (delta: -1 | 1) => {
+    if (year === null || month === null) return;
     setEditingCell(null);
     if (activeTab === 'yearly') {
-      setYear((y) => y + delta);
+      setYear((y) => (y ?? 0) + delta);
     } else {
       let nextMonth = month + delta;
       let nextYear = year;
@@ -202,7 +228,9 @@ export default function LedgerPage() {
 
     // 이체 행의 카테고리는 수정 불가 (DB 제약조건: category_id IS NULL)
     if (col === 'category_id' && tx.tx_type === 'TRANSFER') {
-      setToastMsg('이체(TRANSFER) 거래는 카테고리를 지정할 수 없습니다. 상세 수정 버튼을 이용하세요.');
+      setToastMsg(
+        '이체(TRANSFER) 거래는 카테고리를 지정할 수 없습니다. 상세 수정 버튼을 이용하세요.'
+      );
       return;
     }
 
@@ -288,10 +316,7 @@ export default function LedgerPage() {
     );
     if (!confirmed) return;
 
-    const { error } = await supabase
-      .from('ledger_transactions')
-      .delete()
-      .eq('id', tx.id);
+    const { error } = await supabase.from('ledger_transactions').delete().eq('id', tx.id);
 
     if (error) {
       setErrorMsg(`삭제 실패: ${error.message}`);
@@ -316,24 +341,33 @@ export default function LedgerPage() {
     return { income, netExpense, balance: income - netExpense };
   }, [transactions]);
 
-  const periodLabel = activeTab === 'yearly' ? `${year}년` : `${year}년 ${month}월`;
+  const periodLabel =
+    year === null || month === null
+      ? '로딩 중...'
+      : activeTab === 'yearly'
+      ? `${year}년`
+      : `${year}년 ${month}월`;
+
   const prevPeriodLabel =
-    activeTab === 'yearly'
+    year === null || month === null
+      ? ''
+      : activeTab === 'yearly'
       ? `${year - 1}년`
       : month === 1
       ? `${year - 1}년 12월`
       : `${year}년 ${month - 1}월`;
 
   const defaultModalDate = useMemo(() => {
-    const todayY = now.getFullYear();
-    const todayM = now.getMonth() + 1;
-    if (year === todayY && month === todayM) {
-      return `${todayY}-${String(todayM).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    if (year === null || month === null) return todayStr;
+    const prefix = `${year}-${String(month).padStart(2, '0')}`;
+    if (todayStr.startsWith(prefix)) {
+      return todayStr;
     }
-    return `${year}-${String(month).padStart(2, '0')}-01`;
-  }, [now, year, month]);
+    return `${prefix}-01`;
+  }, [todayStr, year, month]);
 
   const isLedgerTab = activeTab === 'ledger';
+  const isPeriodReady = year !== null && month !== null;
 
   return (
     <main className="min-h-screen bg-[#f7f5f0] px-4 sm:px-8 py-7">
@@ -353,7 +387,9 @@ export default function LedgerPage() {
             </h1>
           </div>
           <div className="justify-self-end text-xs font-bold text-slate-500">
-            {isMetaLoading ? '로딩 중...' : `계좌 ${accounts.length} · 카테고리 ${categories.length}`}
+            {isMetaLoading
+              ? '로딩 중...'
+              : `계좌 ${accounts.length} · 카테고리 ${categories.length}`}
           </div>
         </header>
 
@@ -363,7 +399,7 @@ export default function LedgerPage() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              disabled={!isLedgerTab}
+              disabled={!isLedgerTab || !isPeriodReady}
               onClick={() => {
                 setActionMode('view');
                 setEditingCell(null);
@@ -377,7 +413,7 @@ export default function LedgerPage() {
 
             <button
               type="button"
-              disabled={!isLedgerTab}
+              disabled={!isLedgerTab || !isPeriodReady}
               onClick={() => {
                 setEditingCell(null);
                 setActionMode((prev) => (prev === 'edit' ? 'view' : 'edit'));
@@ -393,7 +429,7 @@ export default function LedgerPage() {
 
             <button
               type="button"
-              disabled={!isLedgerTab}
+              disabled={!isLedgerTab || !isPeriodReady}
               onClick={() => {
                 setEditingCell(null);
                 setActionMode((prev) => (prev === 'delete' ? 'view' : 'delete'));
@@ -412,8 +448,9 @@ export default function LedgerPage() {
           <div className="flex items-center gap-3">
             <button
               type="button"
+              disabled={!isPeriodReady}
               onClick={() => handleMovePeriod(-1)}
-              className="w-9 h-9 rounded-xl bg-[#1b4d5c] hover:bg-[#133844] text-white flex items-center justify-center shadow-sm cursor-pointer transition-colors"
+              className="w-9 h-9 rounded-xl bg-[#1b4d5c] hover:bg-[#133844] disabled:opacity-35 text-white flex items-center justify-center shadow-sm cursor-pointer transition-colors"
               aria-label="이전 기간"
             >
               <ChevronLeft className="w-5 h-5" />
@@ -423,8 +460,9 @@ export default function LedgerPage() {
             </span>
             <button
               type="button"
+              disabled={!isPeriodReady}
               onClick={() => handleMovePeriod(1)}
-              className="w-9 h-9 rounded-xl bg-[#1b4d5c] hover:bg-[#133844] text-white flex items-center justify-center shadow-sm cursor-pointer transition-colors"
+              className="w-9 h-9 rounded-xl bg-[#1b4d5c] hover:bg-[#133844] disabled:opacity-35 text-white flex items-center justify-center shadow-sm cursor-pointer transition-colors"
               aria-label="다음 기간"
             >
               <ChevronRight className="w-5 h-5" />
@@ -493,7 +531,11 @@ export default function LedgerPage() {
         {toastMsg && !errorMsg && (
           <div className="mb-3 flex items-center justify-between bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold px-4 py-2.5 rounded-xl">
             <span>{toastMsg}</span>
-            <button type="button" onClick={() => setToastMsg('')} className="cursor-pointer opacity-60 hover:opacity-100">
+            <button
+              type="button"
+              onClick={() => setToastMsg('')}
+              className="cursor-pointer opacity-60 hover:opacity-100"
+            >
               닫기
             </button>
           </div>
@@ -501,7 +543,7 @@ export default function LedgerPage() {
 
         {/* 메인 콘텐츠 패널 */}
         <section className="relative">
-          {isDataLoading && (
+          {(isDataLoading || !isPeriodReady) && (
             <div className="absolute inset-0 bg-white/60 backdrop-blur-[1px] z-10 rounded-2xl flex items-center justify-center gap-2 text-sm font-extrabold text-[#1b4d5c]">
               <Loader2 className="w-5 h-5 animate-spin" /> 데이터를 불러오는 중...
             </div>
@@ -561,9 +603,7 @@ export default function LedgerPage() {
                           editingCell?.id === tx.id && editingCell.col === col;
 
                         const cellHoverClass =
-                          actionMode === 'edit'
-                            ? 'cursor-pointer hover:bg-amber-50/70'
-                            : '';
+                          actionMode === 'edit' ? 'cursor-pointer hover:bg-amber-50/70' : '';
 
                         const rowCategories = categories.filter((c) => {
                           if (!c.is_active && c.id !== tx.category_id) return false;
@@ -670,7 +710,11 @@ export default function LedgerPage() {
                                 />
                               ) : (
                                 <>
-                                  {tx.tx_type === 'EXPENSE' ? '-' : tx.tx_type === 'INCOME' ? '+' : ''}
+                                  {tx.tx_type === 'EXPENSE'
+                                    ? '-'
+                                    : tx.tx_type === 'INCOME'
+                                    ? '+'
+                                    : ''}
                                   {tx.amount.toLocaleString()}원
                                 </>
                               )}
@@ -840,7 +884,9 @@ export default function LedgerPage() {
           onSaved={() => {
             setModalOpen(false);
             setModalTargetTx(null);
-            setToastMsg(modalTargetTx ? '거래 상세 정보가 수정되었습니다.' : '새 거래가 등록되었습니다.');
+            setToastMsg(
+              modalTargetTx ? '거래 상세 정보가 수정되었습니다.' : '새 거래가 등록되었습니다.'
+            );
             fetchTransactions();
           }}
         />
