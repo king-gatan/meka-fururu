@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import MechaOwlIcon from '@/components/MechaOwlIcon';
@@ -19,7 +20,7 @@ const LABELS: Record<string, string> = {
   programs: '프로그램',
 };
 
-export default async function PlaceholderPage({
+async function SectionTitle({
   params,
 }: {
   params: Promise<{ section: string }>;
@@ -27,10 +28,24 @@ export default async function PlaceholderPage({
   const { section } = await params;
   const title = LABELS[section] || section;
 
+  return <h1 className="text-2xl font-black text-slate-900 mb-2">{title}</h1>;
+}
+
+export default function PlaceholderPage({
+  params,
+}: {
+  params: Promise<{ section: string }>;
+}) {
   return (
     <main className="min-h-screen bg-[#f5f6f8] flex flex-col items-center justify-center p-6 text-center">
       <MechaOwlIcon className="w-20 h-20 mb-4" />
-      <h1 className="text-2xl font-black text-slate-900 mb-2">{title}</h1>
+      <Suspense
+        fallback={
+          <h1 className="text-2xl font-black text-slate-400 mb-2">불러오는 중...</h1>
+        }
+      >
+        <SectionTitle params={params} />
+      </Suspense>
       <p className="text-sm text-slate-500 mb-6">
         해당 DB 테이블 및 페이지가 아직 연결되지 않았습니다.
       </p>
