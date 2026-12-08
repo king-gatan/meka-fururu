@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
+import { Gaegu } from 'next/font/google';
 import {
   ArrowLeft,
   Plus,
@@ -18,6 +19,12 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import MechaOwlIcon from '@/components/MechaOwlIcon';
+
+const memoHandwriting = Gaegu({
+  subsets: ['latin'],
+  weight: ['400', '700'],
+  display: 'swap',
+});
 
 type MemoColor = 'YELLOW' | 'ORANGE' | 'LIGHT_GREEN' | 'LIGHT_BLUE' | 'PINK';
 
@@ -103,14 +110,48 @@ const COLOR_STYLES: Record<
 
 const COLOR_KEYS: MemoColor[] = ['YELLOW', 'ORANGE', 'LIGHT_GREEN', 'LIGHT_BLUE', 'PINK'];
 
-/** 본문에서 #태그 자동 추출 (중복 제거) */
-function extractHashtags(text: string): string[] {
-  const matches = text.matchAll(/#([가-힣a-zA-Z0-9_-]+)/g);
-  const set = new Set<string>();
-  for (const m of matches) {
-    if (m[1]) set.add(m[1]);
+/**
+ * 본문에서 #태그를 추출하고, 본문(content)에서는 #태그와 태그만 있던 빈 줄을 깔끔하게 제거
+ */
+function parseContentAndTags(rawText: string): {
+  cleanContent: string;
+  extractedTags: string[];
+} {
+  const tagSet = new Set<string>();
+  const lines = rawText.split('\n');
+  const cleanedLines: string[] = [];
+
+  for (const line of lines) {
+    let hadTag = false;
+    const withoutTags = line.replace(
+      /(^|\s)#([가-힣a-zA-Z0-9_-]+)/g,
+      (_match, prefix: string, tag: string) => {
+        if (tag) tagSet.add(tag);
+        hadTag = true;
+        return prefix;
+      }
+    );
+
+    const normalized = hadTag
+      ? withoutTags.replace(/[ \t]{2,}/g, ' ').trim()
+      : line;
+
+    // #태그만 적혀 있던 줄은 통째로 제거해 불필요한 공백 줄 방지
+    if (hadTag && normalized === '') {
+      continue;
+    }
+    cleanedLines.push(normalized);
   }
-  return Array.from(set);
+
+  // 마지막에 남은 빈 줄 정리
+  while (cleanedLines.length > 0 && cleanedLines[cleanedLines.length - 1].trim() === '') {
+    cleanedLines.pop();
+  }
+
+  return {
+    cleanContent: cleanedLines.join('\n'),
+    extractedTags: Array.from(tagSet),
+  };
 }
 
 /** 날짜 포맷 (YY.MM.DD HH:mm) */
@@ -160,10 +201,12 @@ export default function MemoPage() {
   const [errorMsg, setErrorMsg] = useState('');
   const [toastMsg, setToastMsg] = useState('');
 
-  // 포커스 / 편집 상태
+  // 포커스 / 편집 상태 (본문과 태그 분리 관리)
   const [activeMemoId, setActiveMemoId] = useState<string | null>(null);
   const [editingMemoId, setEditingMemoId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
+  const [editTags, setEditTags] = useState<string[]>([]);
+  const [tagInput, setTagInput] = useState('');
   const [isSavingId, setIsSavingId] = useState<string | null>(null);
 
   // 삭제 선택 모드 및 찢어지는 애니메이션 상태
@@ -215,6 +258,14 @@ export default function MemoPage() {
     setActiveMemoId(id);
   }, []);
 
+  // 편집 모드 닫기 헬퍼
+  const closeEditor = () => {
+    setEditingMemoId(null);
+    setEditDraft('');
+    setEditTags([]);
+    setTagInput('');
+  };
+
   // 2. [메모 추가] 버튼: 빈 포스트잇 생성 (내용 입력 전까지 NEW 아이콘 표시)
   const handleAddMemo = () => {
     if (isDeleteMode) {
@@ -265,25 +316,57 @@ export default function MemoPage() {
     bringToFront(memo.id);
   };
 
-  // 4. 포스트잇 더블 클릭 -> 인라인 편집 진입
+  // 4. 포스트잇 더블 클릭 -> 인라인 편집 진입 (기존 본문에 남아 있던 #태그도 자동 분리)
   const handleCardDoubleClick = (memo: MemoItem) => {
     if (isDeleteMode || tearingIds.has(memo.id)) return;
     bringToFront(memo.id);
+
+    const { cleanContent, extractedTags } = parseContentAndTags(memo.content);
+    const mergedInitialTags = Array.from(new Set([...memo.tags, ...extractedTags]));
+
     setEditingMemoId(memo.id);
-    setEditDraft(memo.content);
+    setEditDraft(cleanContent);
+    setEditTags(mergedInitialTags);
+    setTagInput('');
   };
 
-  // 5. 메모 내용 UPSERT 저장
-  const handleSaveMemo = async (memo: MemoItem) => {
-    const trimmed = editDraft.trim();
+  // 편집 중 태그 입력창에서 태그 추가
+  const handleAddTagFromInput = () => {
+    const cleaned = tagInput
+      .trim()
+      .replace(/^#+/, '')
+      .replace(/[^가-힣a-zA-Z0-9_-]/g, '');
+    if (!cleaned) {
+      setTagInput('');
+      return;
+    }
+    setEditTags((prev) => (prev.includes(cleaned) ? prev : [...prev, cleaned]));
+    setTagInput('');
+  };
 
-    // 새로 추가한 빈 메모에 아무 내용도 입력하지 않고 닫은 경우 NEW 상태 유지
-    if (memo.isDraft && trimmed === '') {
-      setEditingMemoId(null);
+  // 편집 중 특정 태그 삭제
+  const handleRemoveEditTag = (targetTag: string) => {
+    setEditTags((prev) => prev.filter((t) => t !== targetTag));
+  };
+
+  // 5. 메모 내용 UPSERT 저장 (#태그는 tags로 분리하고 content에서는 제거)
+  const handleSaveMemo = async (memo: MemoItem) => {
+    const { cleanContent, extractedTags } = parseContentAndTags(editDraft);
+    const pendingTag = tagInput
+      .trim()
+      .replace(/^#+/, '')
+      .replace(/[^가-힣a-zA-Z0-9_-]/g, '');
+
+    const finalTags = Array.from(
+      new Set([...editTags, ...extractedTags, ...(pendingTag ? [pendingTag] : [])])
+    );
+
+    // 새로 추가한 빈 메모에 본문도 태그도 없으면 NEW 상태 유지
+    if (memo.isDraft && cleanContent.trim() === '' && finalTags.length === 0) {
+      closeEditor();
       return;
     }
 
-    const extractedTags = extractHashtags(editDraft);
     const nowIso = new Date().toISOString();
 
     setIsSavingId(memo.id);
@@ -294,8 +377,8 @@ export default function MemoPage() {
       .upsert(
         {
           id: memo.id,
-          content: editDraft,
-          tags: extractedTags,
+          content: cleanContent,
+          tags: finalTags,
           color: memo.color,
           is_pinned: memo.is_pinned,
           created_at: memo.created_at,
@@ -320,13 +403,13 @@ export default function MemoPage() {
         m.id === memo.id
           ? {
               ...saved,
-              tags: Array.isArray(saved.tags) ? saved.tags : extractedTags,
+              tags: Array.isArray(saved.tags) ? saved.tags : finalTags,
               isDraft: false,
             }
           : m
       )
     );
-    setEditingMemoId(null);
+    closeEditor();
     setToastMsg('메모가 저장되었습니다.');
   };
 
@@ -380,7 +463,7 @@ export default function MemoPage() {
 
     // 1단계: 삭제 모드 진입
     if (!isDeleteMode) {
-      setEditingMemoId(null);
+      closeEditor();
       setIsDeleteMode(true);
       setSelectedForDelete(new Set());
       setToastMsg('제거할 포스트잇을 선택한 뒤 [메모 제거] 버튼을 다시 눌러주세요.');
@@ -403,14 +486,13 @@ export default function MemoPage() {
     setErrorMsg('');
     setTearingIds(new Set(targetIds));
 
-    // 클라이언트/서버 시계 오차로 chk_memos_deleted_after_created 위반하지 않도록 안전 시각 계산
+    // 클라이언트/서버 시계 오차로 chk_memos_deleted_after_created 위반 방지
     const maxCreatedMs = persistedMemos.reduce(
       (max, m) => Math.max(max, new Date(m.created_at).getTime()),
       0
     );
     const safeNowIso = new Date(Math.max(Date.now(), maxCreatedMs + 1000)).toISOString();
 
-    // 애니메이션 연출(680ms)과 DB 소프트 삭제를 병렬 실행
     const animWait = new Promise((resolve) => setTimeout(resolve, 680));
     const dbDeletePromise =
       persistedMemos.length > 0
@@ -446,7 +528,9 @@ export default function MemoPage() {
     memos.forEach((m) => {
       m.tags.forEach((t) => counts.set(t, (counts.get(t) || 0) + 1));
     });
-    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'));
+    return Array.from(counts.entries()).sort(
+      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko')
+    );
   }, [memos]);
 
   // 필터링 + 고정(is_pinned) 우선 + 랜덤 슬롯 순서 정렬
@@ -466,29 +550,12 @@ export default function MemoPage() {
       });
   }, [memos, colorFilter, tagFilter, placements]);
 
-  // 본문 내 #태그 하이라이트 렌더링
-  const renderHighlightedContent = (content: string) => {
-    const parts = content.split(/(#[가-힣a-zA-Z0-9_-]+)/g);
-    return parts.map((part, idx) => {
-      if (/^#[가-힣a-zA-Z0-9_-]+$/.test(part)) {
-        const tagName = part.slice(1);
-        return (
-          <span
-            key={idx}
-            onClick={(e) => {
-              if (isDeleteMode) return;
-              e.stopPropagation();
-              setTagFilter((prev) => (prev === tagName ? null : tagName));
-            }}
-            className="font-extrabold text-[#156082] underline decoration-[#156082]/40 underline-offset-2 hover:bg-black/5 rounded px-0.5 cursor-pointer"
-          >
-            {part}
-          </span>
-        );
-      }
-      return <span key={idx}>{part}</span>;
-    });
-  };
+  // 편집 중인 본문에서 새로 감지된 #태그 미리보기 (저장 시 본문에서 제거되고 태그로 이동)
+  const draftPendingTags = useMemo(() => {
+    if (!editingMemoId) return [];
+    const { extractedTags } = parseContentAndTags(editDraft);
+    return extractedTags.filter((t) => !editTags.includes(t));
+  }, [editingMemoId, editDraft, editTags]);
 
   return (
     <main className="min-h-screen bg-[#f4f1ea] px-4 sm:px-8 py-7">
@@ -726,7 +793,6 @@ export default function MemoPage() {
 
         {/* 코르크 게시판 (원목 프레임 + 상단 걸이 고리) */}
         <section className="relative pt-2">
-          {/* 원목 액자 상단 걸이 고리 장식 */}
           <div className="pointer-events-none flex justify-between px-16 sm:px-28 -mb-2 relative z-10">
             <div className="w-6 h-3.5 rounded-t-full border-2 border-slate-500 bg-slate-300/70 shadow-xs" />
             <div className="w-6 h-3.5 rounded-t-full border-2 border-slate-500 bg-slate-300/70 shadow-xs" />
@@ -741,10 +807,12 @@ export default function MemoPage() {
               ) : displayedMemos.length === 0 ? (
                 <div className="h-[520px] flex flex-col items-center justify-center text-center">
                   <div className="bg-[#fef3a1] border border-[#e6d263] shadow-lg px-7 py-6 rounded-sm -rotate-2 max-w-xs">
-                    <p className="text-sm font-extrabold text-slate-800 mb-1">
+                    <p
+                      className={`${memoHandwriting.className} text-xl font-bold text-slate-800 mb-1`}
+                    >
                       {memos.length === 0
-                        ? '게시판이 비어 있습니다'
-                        : '선택한 필터에 맞는 메모가 없습니다'}
+                        ? '게시판이 비어 있어요'
+                        : '선택한 필터에 맞는 메모가 없어요'}
                     </p>
                     <p className="text-xs text-slate-600">
                       좌측 상단의 <strong>[메모 추가]</strong> 버튼으로 새 포스트잇을 붙여보세요.
@@ -766,7 +834,9 @@ export default function MemoPage() {
                     const isSelectedDelete = selectedForDelete.has(memo.id);
                     const isTearing = tearingIds.has(memo.id);
                     const isActive = activeMemoId === memo.id;
-                    const showNewBadge = Boolean(memo.isDraft && memo.content.trim() === '');
+                    const showNewBadge = Boolean(
+                      memo.isDraft && memo.content.trim() === '' && memo.tags.length === 0
+                    );
 
                     const cardTransform = isEditing
                       ? 'translate(0px, 0px) rotate(0deg) scale(1.05)'
@@ -905,7 +975,7 @@ export default function MemoPage() {
                             >
                               <textarea
                                 autoFocus
-                                rows={6}
+                                rows={5}
                                 value={editDraft}
                                 onChange={(e) => setEditDraft(e.target.value)}
                                 onKeyDown={(e) => {
@@ -915,26 +985,68 @@ export default function MemoPage() {
                                   }
                                   if (e.key === 'Escape') {
                                     e.preventDefault();
-                                    setEditingMemoId(null);
+                                    closeEditor();
                                   }
                                 }}
-                                placeholder="메모 내용을 입력하세요...&#10;(#태그 를 적으면 자동 분류됩니다)"
-                                className="w-full flex-1 resize-none bg-white/70 border border-black/15 rounded-md p-2 text-[13px] leading-relaxed text-slate-900 outline-none focus:bg-white/95 focus:border-[#1b4d5c] select-text"
+                                placeholder="메모 내용을 입력하세요...&#10;(#태그 입력 시 저장할 때 하단 태그로 자동 분리)"
+                                className={`${memoHandwriting.className} w-full flex-1 resize-none bg-white/70 border border-black/15 rounded-md p-2 text-[19px] leading-[1.35] text-slate-900 outline-none focus:bg-white/95 focus:border-[#1b4d5c] select-text`}
                               />
 
-                              {/* 실시간 감지된 #태그 미리보기 */}
-                              {extractHashtags(editDraft).length > 0 && (
-                                <div className="flex flex-wrap gap-1">
-                                  {extractHashtags(editDraft).map((tag) => (
-                                    <span
-                                      key={tag}
-                                      className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded ${style.tagBg}`}
-                                    >
-                                      #{tag}
-                                    </span>
-                                  ))}
+                              {/* 편집 중 태그 관리 영역 (기존 태그 삭제 + 본문 #태그 미리보기 + 직접 추가) */}
+                              <div className="space-y-1.5">
+                                {(editTags.length > 0 || draftPendingTags.length > 0) && (
+                                  <div className="flex flex-wrap gap-1">
+                                    {editTags.map((tag) => (
+                                      <span
+                                        key={tag}
+                                        className={`inline-flex items-center gap-0.5 text-[10px] font-extrabold pl-1.5 pr-1 py-0.5 rounded ${style.tagBg}`}
+                                      >
+                                        #{tag}
+                                        <button
+                                          type="button"
+                                          onClick={() => handleRemoveEditTag(tag)}
+                                          className="hover:text-rose-700 cursor-pointer"
+                                          title="태그 제거"
+                                        >
+                                          <X className="w-2.5 h-2.5" />
+                                        </button>
+                                      </span>
+                                    ))}
+                                    {draftPendingTags.map((tag) => (
+                                      <span
+                                        key={`pending-${tag}`}
+                                        className="inline-flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/70 text-[#156082] border border-dashed border-[#156082]/50"
+                                        title="저장 시 본문에서 제거되고 태그로 이동됩니다"
+                                      >
+                                        +#{tag}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+
+                                <div className="flex items-center gap-1">
+                                  <input
+                                    type="text"
+                                    value={tagInput}
+                                    onChange={(e) => setTagInput(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                        e.preventDefault();
+                                        handleAddTagFromInput();
+                                      }
+                                    }}
+                                    placeholder="#태그 추가 (Enter)"
+                                    className="flex-1 min-w-0 bg-white/75 border border-black/15 rounded px-2 py-1 text-[11px] text-slate-800 outline-none focus:bg-white focus:border-[#1b4d5c] select-text"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={handleAddTagFromInput}
+                                    className="px-2 py-1 text-[10px] font-extrabold rounded bg-black/10 hover:bg-black/15 text-slate-700 cursor-pointer shrink-0"
+                                  >
+                                    추가
+                                  </button>
                                 </div>
-                              )}
+                              </div>
 
                               <div className="flex items-center justify-between gap-1.5 pt-1">
                                 <span className="text-[10px] text-slate-600 font-semibold">
@@ -943,7 +1055,7 @@ export default function MemoPage() {
                                 <div className="flex items-center gap-1">
                                   <button
                                     type="button"
-                                    onClick={() => setEditingMemoId(null)}
+                                    onClick={closeEditor}
                                     className="px-2 py-1 text-[11px] font-bold rounded bg-black/10 hover:bg-black/15 text-slate-700 cursor-pointer"
                                   >
                                     취소
@@ -966,15 +1078,17 @@ export default function MemoPage() {
                             </div>
                           ) : (
                             <div className="flex-1 flex flex-col justify-between">
-                              <div className="text-[13.5px] leading-relaxed text-slate-800 whitespace-pre-wrap break-words min-h-[110px]">
+                              <div
+                                className={`${memoHandwriting.className} text-[20px] leading-[1.4] text-slate-900 whitespace-pre-wrap break-words min-h-[115px]`}
+                              >
                                 {memo.content.trim() ? (
-                                  renderHighlightedContent(memo.content)
+                                  memo.content
                                 ) : (
-                                  <p className="text-xs italic text-slate-500/80 pt-3">
+                                  <p className="text-[17px] text-slate-500/80 pt-3">
                                     더블 클릭하여 메모를 작성하세요...
                                     <br />
-                                    <span className="text-[11px]">
-                                      (예: 우유 사기 #장보기 #오늘)
+                                    <span className="text-[15px]">
+                                      (#태그 입력 시 하단 태그로 자동 분리)
                                     </span>
                                   </p>
                                 )}
