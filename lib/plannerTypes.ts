@@ -176,6 +176,7 @@ export function anchorDateForScope(ymd: string, scope: PlanScope): string {
 }
 
 /** 상단 날짜 헤더 표시 텍스트 생성 */
+/** 상단 날짜 헤더 표시 텍스트 생성 (주간은 KS X ISO 8601 목요일 기준) */
 export function formatPeriodDisplay(ymd: string, scope: PlanScope): string {
   const { year, month, day } = parseYmd(ymd);
   if (scope === 'DAY') {
@@ -183,9 +184,10 @@ export function formatPeriodDisplay(ymd: string, scope: PlanScope): string {
   }
   if (scope === 'WEEK') {
     const monday = getMondayYmd(ymd);
-    const mParts = parseYmd(monday);
-    const weekOfMonth = Math.ceil(mParts.day / 7);
-    return `${mParts.year}-${mParts.month}월-${weekOfMonth}주`;
+    const thursday = addDaysYmd(monday, 3); // 해당 주의 목요일로 소속 월·주차 판정
+    const tParts = parseYmd(thursday);
+    const weekOfMonth = Math.ceil(tParts.day / 7);
+    return `${tParts.year}-${tParts.month}월-${weekOfMonth}주`;
   }
   return `${year}-${month}월`;
 }
