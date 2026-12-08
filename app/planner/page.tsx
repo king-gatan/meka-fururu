@@ -32,7 +32,6 @@ import {
   PRIORITY_META,
   formatYmd,
   addDaysYmd,
-  addMonthsYmd,
   anchorDateForScope,
   formatPeriodDisplay,
   formatWeekRangeHint,
@@ -49,10 +48,27 @@ type FloatingPopover =
 const PLANNER_SELECT =
   'id, parent_id, routine_id, content, memo, plan_scope, plan_date, plan_time, priority_type, priority_rank, is_completed, completed_at, tags, created_at, updated_at, deleted_at';
 
+/** 월 이동 시 기존 일(day)을 최대한 유지 (말일 초과 시 해당 월 말일로 보정) */
+function addMonthsPreserveDay(ymd: string, months: number): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const targetFirst = new Date(y, m - 1 + months, 1);
+  const ty = targetFirst.getFullYear();
+  const tm = targetFirst.getMonth() + 1;
+  const lastDay = new Date(ty, tm, 0).getDate();
+  return formatYmd(ty, tm, Math.min(d, lastDay));
+}
+
 export default function PlannerPage() {
   const [todayStr, setTodayStr] = useState<string>('');
   const [scope, setScope] = useState<PlanScope>('DAY');
-  const [anchorDate, setAnchorDate] = useState<string>('');
+  /** 사용자가 선택한 원본 기준 날짜 (탭 전환 시 변형되지 않음) */
+  const [selectedDate, setSelectedDate] = useState<string>('');
+
+  /** 현재 scope에 맞춰 DB 조회/저장에 사용하는 보정 날짜 (DAY: 해당일, WEEK: 월요일, MONTH: 1일) */
+  const anchorDate = useMemo(
+    () => (selectedDate ? anchorDateForScope(selectedDate, scope) : ''),
+    [selectedDate, scope]
+  );
 
   const [items, setItems] = useState<PlannerItem[]>([]);
   const [routines, setRoutines] = useState<PlannerRoutine[]>([]);
@@ -87,7 +103,7 @@ export default function PlannerPage() {
     const d = new Date();
     const today = formatYmd(d.getFullYear(), d.getMonth() + 1, d.getDate());
     setTodayStr(today);
-    setAnchorDate(today);
+    setSelectedDate(today);
   }, []);
 
   // 바깥 영역 클릭 / ESC 시 팝오버 닫기
@@ -152,15 +168,13 @@ export default function PlannerPage() {
   const fetchSchedule = useCallback(
     async (
       targetScope: PlanScope,
-      targetDate: string,
+      targetAnchoredDate: string,
       routineList?: PlannerRoutine[]
     ) => {
-      if (!targetDate) return;
+      if (!targetAnchoredDate) return;
 
       setIsLoading(true);
       setErrorMsg('');
-
-      const anchored = anchorDateForScope(targetDate, targetScope);
 
       // DAY 탭일 때 해당 날짜에 매칭되는 활성 루틴을 자동 생성(중복·삭제 이력 존중)
       if (targetScope === 'DAY') {
@@ -173,14 +187,15 @@ export default function PlannerPage() {
           activeRoutines = (data || []) as PlannerRoutine[];
         }
 
-        const matched = activeRoutines.filter((r) => doesRoutineMatchDate(r, anchored));
+        const matched = activeRoutines.filter((r) =>
+          doesRoutineMatchDate(r, targetAnchoredDate)
+        );
 
         if (matched.length > 0) {
-          // Soft Delete된 행 포함해 이미 생성 이력이 있는 routine_id 조회
           const { data: existingRows } = await supabase
             .from('planner')
             .select('routine_id')
-            .eq('plan_date', anchored)
+            .eq('plan_date', targetAnchoredDate)
             .not('routine_id', 'is', null);
 
           const existingRoutineIds = new Set(
@@ -194,7 +209,7 @@ export default function PlannerPage() {
               content: r.content,
               memo: r.memo,
               plan_scope: 'DAY' as const,
-              plan_date: anchored,
+              plan_date: targetAnchoredDate,
               plan_time: r.plan_time,
               priority_type: 'ROUTINE' as const,
               priority_rank: r.priority_rank || 1,
@@ -203,7 +218,6 @@ export default function PlannerPage() {
             }));
 
           if (toInsert.length > 0) {
-            // UNIQUE(routine_id, plan_date) + ignoreDuplicates로 동시 호출 시에도 안전
             await supabase
               .from('planner')
               .upsert(toInsert, {
@@ -219,7 +233,7 @@ export default function PlannerPage() {
         .select(PLANNER_SELECT)
         .is('deleted_at', null)
         .eq('plan_scope', targetScope)
-        .eq('plan_date', anchored);
+        .eq('plan_date', targetAnchoredDate);
 
       if (error) {
         setErrorMsg(`일정 조회 실패: ${error.message}`);
@@ -243,26 +257,24 @@ export default function PlannerPage() {
     fetchSchedule(scope, anchorDate);
   }, [todayStr, scope, anchorDate, fetchAuxiliary, fetchSchedule]);
 
-  // 탭 전환 (해당 범위 기준 날짜로 보정)
+  // 탭 전환 (selectedDate를 건드리지 않으므로 탭 왕복 시 날짜 밀림 없음)
   const handleScopeChange = (nextScope: PlanScope) => {
-    if (!anchorDate) return;
     setPopover(null);
     setEditingContentId(null);
     setScope(nextScope);
-    setAnchorDate((prev) => anchorDateForScope(prev || todayStr, nextScope));
   };
 
   // 이전/다음 기간 이동
   const handleMovePeriod = (delta: -1 | 1) => {
-    if (!anchorDate) return;
+    if (!selectedDate) return;
     setPopover(null);
     setEditingContentId(null);
     if (scope === 'DAY') {
-      setAnchorDate(addDaysYmd(anchorDate, delta));
+      setSelectedDate(addDaysYmd(selectedDate, delta));
     } else if (scope === 'WEEK') {
-      setAnchorDate(addDaysYmd(anchorDate, delta * 7));
+      setSelectedDate(addDaysYmd(selectedDate, delta * 7));
     } else {
-      setAnchorDate(addMonthsYmd(anchorDate, delta));
+      setSelectedDate(addMonthsPreserveDay(selectedDate, delta));
     }
   };
 
@@ -293,13 +305,12 @@ export default function PlannerPage() {
     setIsWorking(true);
     setErrorMsg('');
 
-    const anchored = anchorDateForScope(anchorDate, scope);
     const { data, error } = await supabase
       .from('planner')
       .insert({
         content: '',
         plan_scope: scope,
-        plan_date: anchored,
+        plan_date: anchorDate,
         priority_type: null,
         priority_rank: 1,
         is_completed: false,
@@ -374,25 +385,24 @@ export default function PlannerPage() {
   // 7. 우선순위 빠른 선택 (타입 변경 시 해당 타입의 마지막 순번 + 1 자동 배정)
   const handleQuickPriorityChange = async (
     item: PlannerItem,
-    nextType: PriorityType | null
+    nextType: PriorityType
   ) => {
     setPopover(null);
     if (item.priority_type === nextType) return;
 
     const oldType = item.priority_type;
 
-    // 대상 타입 내 다음 순번 계산
     const targetSiblings = items.filter(
       (x) => x.id !== item.id && x.priority_type === nextType
     );
     const nextRank =
-      nextType === null
-        ? 1
-        : targetSiblings.reduce((max, x) => Math.max(max, x.priority_rank), 0) + 1;
+      targetSiblings.reduce((max, x) => Math.max(max, x.priority_rank), 0) + 1;
 
-    // 기존 타입의 남은 항목 순번 1..N 재정렬
-    const updates: Array<{ id: string; priority_type: PriorityType | null; priority_rank: number }> =
-      [{ id: item.id, priority_type: nextType, priority_rank: nextRank }];
+    const updates: Array<{
+      id: string;
+      priority_type: PriorityType | null;
+      priority_rank: number;
+    }> = [{ id: item.id, priority_type: nextType, priority_rank: nextRank }];
 
     if (oldType !== null) {
       const remainingOld = items
@@ -451,7 +461,6 @@ export default function PlannerPage() {
 
     const newType = targetItem.priority_type;
 
-    // 1) sourceItem을 제거한 목록에서 targetItem 앞/뒤 위치에 삽입
     const withoutSource = items.filter((i) => i.id !== sourceId);
     const targetIdx = withoutSource.findIndex((i) => i.id === targetId);
     if (targetIdx === -1) return;
@@ -464,7 +473,6 @@ export default function PlannerPage() {
       ...withoutSource.slice(insertIdx),
     ];
 
-    // 2) 각 priority_type 그룹별로 순서대로 priority_rank 1..N 재부여
     const counters = new Map<string, number>();
     const normalized = reordered.map((row) => {
       const key = row.priority_type ?? '__NULL__';
@@ -475,7 +483,6 @@ export default function PlannerPage() {
 
     const finalSorted = sortPlannerItems(normalized);
 
-    // 3) 실제로 priority_type 또는 priority_rank가 바뀐 행만 DB UPDATE
     const originalMap = new Map(items.map((i) => [i.id, i]));
     const changedRows = finalSorted.filter((row) => {
       const orig = originalMap.get(row.id);
@@ -507,7 +514,8 @@ export default function PlannerPage() {
       setErrorMsg(`순서 저장 실패: ${failed.error.message}`);
       fetchSchedule(scope, anchorDate);
     } else {
-      const label = newType ? `${newType}${finalSorted.find((x) => x.id === sourceId)?.priority_rank}` : '미지정';
+      const movedAfter = finalSorted.find((x) => x.id === sourceId);
+      const label = newType ? `${newType}${movedAfter?.priority_rank ?? 1}` : '미지정';
       setToastMsg(`우선순위가 ${label}(으)로 재배치되었습니다.`);
     }
   };
@@ -583,7 +591,9 @@ export default function PlannerPage() {
     }
 
     setItems((prev) => prev.filter((row) => !targets.some((t) => t.id === row.id)));
-    setToastMsg(`${targets.length}건의 미완료 일정을 ${formatPeriodDisplay(nextDay, 'DAY')}로 이월했습니다.`);
+    setToastMsg(
+      `${targets.length}건의 미완료 일정을 ${formatPeriodDisplay(nextDay, 'DAY')}로 이월했습니다.`
+    );
     if (todayStr) fetchAuxiliary(todayStr);
   };
 
@@ -620,13 +630,15 @@ export default function PlannerPage() {
     }
 
     setOverdueCount(0);
-    setToastMsg(`과거 밀린 일정 ${overdueCount}건을 오늘(${formatPeriodDisplay(todayStr, 'DAY')})로 가져왔습니다.`);
+    setToastMsg(
+      `과거 밀린 일정 ${overdueCount}건을 오늘(${formatPeriodDisplay(todayStr, 'DAY')})로 가져왔습니다.`
+    );
 
-    if (scope === 'DAY' && anchorDate === todayStr) {
+    if (scope === 'DAY' && selectedDate === todayStr) {
       fetchSchedule('DAY', todayStr);
     } else {
       setScope('DAY');
-      setAnchorDate(todayStr);
+      setSelectedDate(todayStr);
     }
   };
 
@@ -673,10 +685,10 @@ export default function PlannerPage() {
           </div>
         </header>
 
-        {/* 상단 컨트롤 바: [루틴 등록 / 이월] --- [< 2026/12/08 >] --- [일간 | 주간 | 월간] */}
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
+        {/* 상단 컨트롤 바: 3열 그리드(1fr / auto / 1fr)로 중앙 날짜 UI를 정중앙에 고정 */}
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr] items-center gap-3 mb-4">
           {/* 좌측: 루틴 등록 + DAY 이월 버튼 */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2">
             <button
               type="button"
               disabled={!isReady}
@@ -727,8 +739,8 @@ export default function PlannerPage() {
             )}
           </div>
 
-          {/* 중앙: 기간 이동 화살표 + 클릭 가능한 날짜 박스 */}
-          <div className="flex items-center gap-2">
+          {/* 정중앙: 기간 이동 화살표 + 클릭 가능한 날짜 박스 */}
+          <div className="flex items-center justify-center gap-2">
             <button
               type="button"
               disabled={!isReady}
@@ -781,27 +793,29 @@ export default function PlannerPage() {
           </div>
 
           {/* 우측: 일간 / 주간 / 월간 탭 */}
-          <div className="inline-flex rounded-xl bg-[#1b4d5c] p-1 shadow-sm">
-            {(
-              [
-                { key: 'DAY', label: '일간' },
-                { key: 'WEEK', label: '주간' },
-                { key: 'MONTH', label: '월간' },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => handleScopeChange(tab.key)}
-                className={`px-3.5 py-1.5 text-xs sm:text-sm font-extrabold rounded-lg transition-all cursor-pointer ${
-                  scope === tab.key
-                    ? 'bg-white text-[#1b4d5c] shadow-sm'
-                    : 'text-white/85 hover:text-white'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+          <div className="flex items-center justify-center lg:justify-end">
+            <div className="inline-flex rounded-xl bg-[#1b4d5c] p-1 shadow-sm">
+              {(
+                [
+                  { key: 'DAY', label: '일간' },
+                  { key: 'WEEK', label: '주간' },
+                  { key: 'MONTH', label: '월간' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => handleScopeChange(tab.key)}
+                  className={`px-3.5 py-1.5 text-xs sm:text-sm font-extrabold rounded-lg transition-all cursor-pointer ${
+                    scope === tab.key
+                      ? 'bg-white text-[#1b4d5c] shadow-sm'
+                      : 'text-white/85 hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -1045,7 +1059,7 @@ export default function PlannerPage() {
                       <button
                         type="button"
                         onClick={(e) => {
-                          const pos = calcPopoverPos(e.currentTarget, 220, 320, true);
+                          const pos = calcPopoverPos(e.currentTarget, 220, 280, true);
                           setPopover((prev) =>
                             prev?.kind === 'priorityPicker' && prev.item.id === item.id
                               ? null
@@ -1114,7 +1128,7 @@ export default function PlannerPage() {
         >
           {popover.kind === 'headerCalendar' && (
             <MiniCalendar
-              selectedDate={anchorDate}
+              selectedDate={selectedDate}
               todayStr={todayStr}
               title={
                 scope === 'DAY'
@@ -1124,7 +1138,7 @@ export default function PlannerPage() {
                   : '선택한 날짜가 속한 월로 이동'
               }
               onSelect={(ymd) => {
-                setAnchorDate(anchorDateForScope(ymd, scope));
+                setSelectedDate(ymd);
                 setPopover(null);
               }}
             />
@@ -1167,15 +1181,6 @@ export default function PlannerPage() {
                   </button>
                 );
               })}
-              <div className="pt-1 mt-1 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => handleQuickPriorityChange(popover.item, null)}
-                  className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-500 hover:bg-slate-100 text-left cursor-pointer"
-                >
-                  미지정으로 비우기
-                </button>
-              </div>
             </div>
           )}
         </div>
