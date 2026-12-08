@@ -520,17 +520,84 @@ export default function PlannerPage() {
     }
   };
 
-  // 9. 행 우측 화살표 -> 선택한 날짜로 일정 이동 (content, priority 그대로 유지)
+// 공통 헬퍼: 이동 대상 날짜의 priority_type별 최대 rank를 조회해 순번을 자동 재부여하며 이동
+  const moveItemsWithAutoRank = useCallback(
+    async (
+      targets: PlannerItem[],
+      targetScope: PlanScope,
+      targetDate: string
+    ): Promise<{ error: { code?: string; message: string } | null }> => {
+      if (targets.length === 0) return { error: null };
+
+      // 1) 이동 대상 날짜에 이미 존재하는 활성 일정의 priority_type, priority_rank 조회
+      const { data: existingRows, error: fetchErr } = await supabase
+        .from('planner')
+        .select('id, priority_type, priority_rank')
+        .is('deleted_at', null)
+        .eq('plan_scope', targetScope)
+        .eq('plan_date', targetDate);
+
+      if (fetchErr) {
+        return { error: fetchErr };
+      }
+
+      const movingIds = new Set(targets.map((t) => t.id));
+      const maxRankByType = new Map<PriorityType, number>();
+
+      (existingRows || []).forEach((row) => {
+        if (movingIds.has(row.id as string)) return;
+        const pType = row.priority_type as PriorityType | null;
+        if (!pType) return;
+        const rank = Number(row.priority_rank) || 0;
+        const prevMax = maxRankByType.get(pType) ?? 0;
+        if (rank > prevMax) {
+          maxRankByType.set(pType, rank);
+        }
+      });
+
+      // 2) 이월 대상들의 기존 우선순위 순서(타입 -> rank -> 생성순)를 유지하며 다음 순번 부여
+      const orderedTargets = sortPlannerItems(targets);
+      const plannedUpdates = orderedTargets.map((item) => {
+        if (!item.priority_type) {
+          return { id: item.id, priority_rank: 1 };
+        }
+        const nextRank = (maxRankByType.get(item.priority_type) ?? 0) + 1;
+        maxRankByType.set(item.priority_type, nextRank);
+        return { id: item.id, priority_rank: nextRank };
+      });
+
+      // 3) 각 일정에 새 plan_date와 재계산된 priority_rank 반영
+      const results = await Promise.all(
+        plannedUpdates.map((u) =>
+          supabase
+            .from('planner')
+            .update({ plan_date: targetDate, priority_rank: u.priority_rank })
+            .eq('id', u.id)
+        )
+      );
+
+      const failed = results.find((r) => r.error);
+      if (failed?.error) {
+        return { error: failed.error };
+      }
+
+      return { error: null };
+    },
+    []
+  );
+
+  // 9. 행 우측 화살표 -> 선택한 날짜로 일정 이동 (priority_type 유지 + RANK 자동 재부여)
   const handleMoveTaskDate = async (item: PlannerItem, pickedYmd: string) => {
     setPopover(null);
     const anchoredTarget = anchorDateForScope(pickedYmd, item.plan_scope);
 
     if (anchoredTarget === item.plan_date) return;
 
-    const { error } = await supabase
-      .from('planner')
-      .update({ plan_date: anchoredTarget })
-      .eq('id', item.id);
+    const { error } = await moveItemsWithAutoRank(
+      [item],
+      item.plan_scope,
+      anchoredTarget
+    );
 
     if (error) {
       if (error.code === '23505') {
@@ -551,7 +618,7 @@ export default function PlannerPage() {
     if (todayStr) fetchAuxiliary(todayStr);
   };
 
-  // 10. 현재 DAY의 미완료 일정 -> 다음 날로 이월 (ROUTINE 제외)
+  // 10. 현재 DAY의 미완료 일정 -> 다음 날로 이월 (ROUTINE 제외 + RANK 자동 재부여)
   const handleRolloverToNextDay = async () => {
     if (scope !== 'DAY' || !anchorDate || isWorking) return;
 
@@ -575,29 +642,27 @@ export default function PlannerPage() {
     setIsWorking(true);
     setErrorMsg('');
 
-    const { error } = await supabase
-      .from('planner')
-      .update({ plan_date: nextDay })
-      .in(
-        'id',
-        targets.map((t) => t.id)
-      );
-
+    const { error } = await moveItemsWithAutoRank(targets, 'DAY', nextDay);
     setIsWorking(false);
 
     if (error) {
-      setErrorMsg(`이월 실패: ${error.message}`);
+      if (error.code === '23505') {
+        setErrorMsg('다음 날에 이미 동일한 루틴 일정이 존재해 이월할 수 없습니다.');
+      } else {
+        setErrorMsg(`이월 실패: ${error.message}`);
+      }
       return;
     }
 
-    setItems((prev) => prev.filter((row) => !targets.some((t) => t.id === row.id)));
+    const movedIdSet = new Set(targets.map((t) => t.id));
+    setItems((prev) => prev.filter((row) => !movedIdSet.has(row.id)));
     setToastMsg(
       `${targets.length}건의 미완료 일정을 ${formatPeriodDisplay(nextDay, 'DAY')}로 이월했습니다.`
     );
     if (todayStr) fetchAuxiliary(todayStr);
   };
 
-  // 11. 과거 밀린 미완료 일정 전체 -> 오늘로 한 번에 끌어오기 (ROUTINE 제외)
+  // 11. 과거 밀린 미완료 일정 전체 -> 오늘로 한 번에 끌어오기 (ROUTINE 제외 + RANK 자동 재부여)
   const handlePullOverdueToToday = async () => {
     if (!todayStr || isWorking) return;
     if (overdueCount === 0) {
@@ -613,15 +678,34 @@ export default function PlannerPage() {
     setIsWorking(true);
     setErrorMsg('');
 
-    const { error } = await supabase
+    const { data: overdueRows, error: fetchErr } = await supabase
       .from('planner')
-      .update({ plan_date: todayStr })
+      .select(PLANNER_SELECT)
       .is('deleted_at', null)
       .eq('plan_scope', 'DAY')
       .eq('is_completed', false)
       .lt('plan_date', todayStr)
       .or('priority_type.is.null,priority_type.neq.ROUTINE');
 
+    if (fetchErr) {
+      setIsWorking(false);
+      setErrorMsg(`밀린 일정 조회 실패: ${fetchErr.message}`);
+      return;
+    }
+
+    const targets = ((overdueRows || []) as PlannerItem[]).map((row) => ({
+      ...row,
+      tags: Array.isArray(row.tags) ? row.tags : [],
+    }));
+
+    if (targets.length === 0) {
+      setIsWorking(false);
+      setOverdueCount(0);
+      setToastMsg('과거에 밀린 미완료 일정이 없습니다.');
+      return;
+    }
+
+    const { error } = await moveItemsWithAutoRank(targets, 'DAY', todayStr);
     setIsWorking(false);
 
     if (error) {
@@ -631,7 +715,7 @@ export default function PlannerPage() {
 
     setOverdueCount(0);
     setToastMsg(
-      `과거 밀린 일정 ${overdueCount}건을 오늘(${formatPeriodDisplay(todayStr, 'DAY')})로 가져왔습니다.`
+      `과거 밀린 일정 ${targets.length}건을 오늘(${formatPeriodDisplay(todayStr, 'DAY')})로 가져왔습니다.`
     );
 
     if (scope === 'DAY' && selectedDate === todayStr) {
