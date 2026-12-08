@@ -11,7 +11,7 @@ type Props = {
   title?: string;
 };
 
-const WEEK_HEADERS = ['월', '화', '수', '목', '금', '토', '일'];
+const WEEK_HEADERS = ['일', '월', '화', '수', '목', '금', '토'];
 
 export default function MiniCalendar({
   selectedDate,
@@ -30,8 +30,7 @@ export default function MiniCalendar({
   const [viewMonth, setViewMonth] = useState(initial.month);
 
   const cells = useMemo(() => {
-    const firstJsDay = new Date(viewYear, viewMonth - 1, 1).getDay(); // 0=Sun..6=Sat
-    const leadingBlanks = firstJsDay === 0 ? 6 : firstJsDay - 1; // 월요일 시작
+    const leadingBlanks = new Date(viewYear, viewMonth - 1, 1).getDay(); // 0=일..6=토
     const daysInMonth = new Date(viewYear, viewMonth, 0).getDate();
 
     const list: Array<{ ymd: string; day: number } | null> = [];
@@ -87,16 +86,16 @@ export default function MiniCalendar({
         </button>
       </div>
 
-      {/* 요일 헤더 (월~일) */}
+      {/* 요일 헤더 (일~토) */}
       <div className="grid grid-cols-7 gap-1 mb-1 text-center text-[11px] font-bold">
         {WEEK_HEADERS.map((w, idx) => (
           <div
             key={w}
             className={
-              idx === 5
-                ? 'text-blue-500'
-                : idx === 6
+              idx === 0
                 ? 'text-rose-500'
+                : idx === 6
+                ? 'text-blue-500'
                 : 'text-slate-400'
             }
           >
@@ -111,19 +110,32 @@ export default function MiniCalendar({
           if (!cell) return <div key={`blank-${idx}`} className="h-8" />;
           const isSelected = cell.ymd === selectedDate;
           const isToday = cell.ymd === todayStr;
+          const dayOfWeek = idx % 7;
+          const isSunday = dayOfWeek === 0;
+          const isSaturday = dayOfWeek === 6;
+
+          const dayColorClass = isSelected
+            ? 'bg-[#1b4d5c] text-white shadow-sm'
+            : isToday
+            ? `bg-amber-100 ring-1 ring-amber-400 hover:bg-amber-200 ${
+                isSunday
+                  ? 'text-rose-600'
+                  : isSaturday
+                  ? 'text-blue-600'
+                  : 'text-amber-900'
+              }`
+            : isSunday
+            ? 'text-rose-500 hover:bg-rose-50'
+            : isSaturday
+            ? 'text-blue-500 hover:bg-blue-50'
+            : 'text-slate-700 hover:bg-slate-100';
 
           return (
             <button
               key={cell.ymd}
               type="button"
               onClick={() => onSelect(cell.ymd)}
-              className={`h-8 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                isSelected
-                  ? 'bg-[#1b4d5c] text-white shadow-sm'
-                  : isToday
-                  ? 'bg-amber-100 text-amber-900 ring-1 ring-amber-400 hover:bg-amber-200'
-                  : 'text-slate-700 hover:bg-slate-100'
-              }`}
+              className={`h-8 rounded-lg text-xs font-bold transition-colors cursor-pointer ${dayColorClass}`}
             >
               {cell.day}
             </button>
