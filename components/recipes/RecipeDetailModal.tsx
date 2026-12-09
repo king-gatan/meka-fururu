@@ -325,7 +325,7 @@ export default function RecipeDetailModal({
                     src={imgSrc}
                     alt={recipe.name}
                     onError={() => setImgError(true)}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain"
                   />
                 ) : (
                   <div className="flex flex-col items-center justify-center text-slate-400 gap-2 p-6 text-center">
