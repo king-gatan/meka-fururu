@@ -26,7 +26,7 @@ const MENU_ITEMS = [
   { href: '/bugs', label: '버그 리스트', icon: Bug, color: 'text-red-600', ready: false },
   { href: '/projects', label: '프로젝트', icon: FolderKanban, color: 'text-indigo-600', ready: false },
   { href: '/mandalart', label: '만다라트', icon: Grid3X3, color: 'text-violet-600', ready: false },
-  { href: '/recipes', label: '레시피', icon: UtensilsCrossed, color: 'text-orange-500', ready: false },
+  { href: '/recipes', label: '레시피', icon: UtensilsCrossed, color: 'text-orange-500', ready: true },
   { href: '/medical', label: '의료 기록', icon: Stethoscope, color: 'text-teal-600', ready: false },
   { href: '/books', label: '독서', icon: BookOpen, color: 'text-cyan-600', ready: false },
   { href: '/workout', label: '운동 기록', icon: Dumbbell, color: 'text-sky-600', ready: false },
