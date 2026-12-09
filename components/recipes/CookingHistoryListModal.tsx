@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   X,
   Plus,
@@ -15,9 +15,12 @@ import { type RecipeItem, type CookingHistoryItem } from '@/lib/recipeTypes';
 
 type Props = {
   recipes: RecipeItem[];
+  filterRecipe?: RecipeItem | null;
   refreshKey: number;
+  disableEscape?: boolean;
   onClose: () => void;
-  onAddNew: () => void;
+  onClearFilter?: () => void;
+  onAddNew: (recipeId?: string) => void;
   onEditHistory: (history: CookingHistoryItem) => void;
   onOpenRecipeDetail: (recipeId: string) => void;
 };
@@ -31,8 +34,11 @@ type TooltipState = {
 
 export default function CookingHistoryListModal({
   recipes,
+  filterRecipe = null,
   refreshKey,
+  disableEscape = false,
   onClose,
+  onClearFilter,
   onAddNew,
   onEditHistory,
   onOpenRecipeDetail,
@@ -44,18 +50,27 @@ export default function CookingHistoryListModal({
 
   const tooltipRef = useRef<HTMLDivElement>(null);
 
-  const recipeNameMap = new Map(recipes.map((r) => [r.id, r]));
+  const recipeNameMap = useMemo(
+    () => new Map(recipes.map((r) => [r.id, r])),
+    [recipes]
+  );
 
   const fetchHistories = useCallback(async () => {
     setIsLoading(true);
     setErrorMsg('');
 
-    const { data, error } = await supabase
+    let query = supabase
       .from('cooking_history')
       .select(
         'id, recipe_id, cooked_date, rating, comment, created_at, updated_at, deleted_at, recipe(id, name, genre)'
       )
-      .is('deleted_at', null)
+      .is('deleted_at', null);
+
+    if (filterRecipe) {
+      query = query.eq('recipe_id', filterRecipe.id);
+    }
+
+    const { data, error } = await query
       .order('cooked_date', { ascending: false })
       .order('created_at', { ascending: false });
 
@@ -73,11 +88,23 @@ export default function CookingHistoryListModal({
     }
 
     setIsLoading(false);
-  }, []);
+  }, [filterRecipe]);
 
   useEffect(() => {
     fetchHistories();
   }, [fetchHistories, refreshKey]);
+
+  useEffect(() => {
+    if (disableEscape) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (tooltip) setTooltip(null);
+        else onClose();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [disableEscape, tooltip, onClose]);
 
   useEffect(() => {
     if (!tooltip) return;
@@ -146,24 +173,38 @@ export default function CookingHistoryListModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-[55] bg-slate-900/55 backdrop-blur-[1px] flex items-center justify-center p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[86vh] flex flex-col overflow-hidden"
       >
         {/* 헤더 */}
-        <div className="bg-[#1b4d5c] text-white px-5 py-4 flex items-center justify-between shrink-0">
-          <div>
-            <h2 className="text-base sm:text-lg font-extrabold">요리 이력</h2>
+        <div className="bg-[#1b4d5c] text-white px-5 py-4 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-extrabold truncate">
+              {filterRecipe ? `${filterRecipe.name} 요리 이력` : '전체 요리 이력'}
+            </h2>
             <p className="text-[11px] text-white/75 font-semibold">
               총 {histories.length}건 · 평가 숫자를 클릭하면 코멘트가 표시됩니다.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
+            {filterRecipe && onClearFilter && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTooltip(null);
+                  onClearFilter();
+                }}
+                className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold cursor-pointer"
+              >
+                전체 보기
+              </button>
+            )}
             <button
               type="button"
-              onClick={onAddNew}
+              onClick={() => onAddNew(filterRecipe?.id)}
               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-extrabold cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> 이력 추가
@@ -192,8 +233,19 @@ export default function CookingHistoryListModal({
               <Loader2 className="w-5 h-5 animate-spin" /> 요리 이력을 불러오는 중...
             </div>
           ) : histories.length === 0 ? (
-            <div className="py-16 text-center text-sm font-bold text-slate-400">
-              등록된 요리 이력이 없습니다.
+            <div className="py-16 text-center text-sm font-bold text-slate-400 space-y-2">
+              <p>
+                {filterRecipe
+                  ? `"${filterRecipe.name}"의 요리 이력이 아직 없습니다.`
+                  : '등록된 요리 이력이 없습니다.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => onAddNew(filterRecipe?.id)}
+                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-[#1b4d5c] hover:bg-[#133844] text-white text-xs font-extrabold cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> 첫 요리 이력 기록하기
+              </button>
             </div>
           ) : (
             <div className="border border-slate-200 rounded-xl overflow-hidden">

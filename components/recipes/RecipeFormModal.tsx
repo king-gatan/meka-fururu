@@ -60,6 +60,21 @@ const EMPTY_STEP: StepDraft = {
   timer_min: '',
 };
 
+const UNIT_PRESETS = [
+  '큰술',
+  '작은술',
+  'T',
+  't',
+  'g',
+  'kg',
+  'ml',
+  'L',
+  '개',
+  '컵',
+  '꼬집',
+  '약간',
+];
+
 export default function RecipeFormModal({
   initialRecipe,
   onClose,
@@ -555,6 +570,12 @@ export default function RecipeFormModal({
               </button>
             </div>
 
+            <datalist id="recipe-unit-presets">
+              {UNIT_PRESETS.map((u) => (
+                <option key={u} value={u} />
+              ))}
+            </datalist>
+
             <div className="space-y-1.5">
               {ingredients.map((row, idx) => (
                 <div
@@ -577,9 +598,10 @@ export default function RecipeFormModal({
                   />
                   <input
                     type="text"
+                    list="recipe-unit-presets"
                     value={row.unit}
                     onChange={(e) => updateIngredient(idx, 'unit', e.target.value)}
-                    placeholder="단위 (g, T, 개)"
+                    placeholder="단위 (큰술, g, T)"
                     className="col-span-2 border border-slate-300 bg-white rounded-md px-2 py-1.5 text-xs"
                   />
                   <input

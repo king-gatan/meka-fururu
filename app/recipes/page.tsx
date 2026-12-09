@@ -10,7 +10,6 @@ import {
   Star,
   FileEdit,
   History,
-  UtensilsCrossed,
   Loader2,
   AlertCircle,
   MessageSquare,
@@ -60,6 +59,7 @@ export default function RecipesPage() {
   const [editingRecipe, setEditingRecipe] = useState<RecipeItem | null>(null);
 
   const [historyListOpen, setHistoryListOpen] = useState(false);
+  const [historyFilterRecipeId, setHistoryFilterRecipeId] = useState<string | null>(null);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [historyFormOpen, setHistoryFormOpen] = useState(false);
   const [editingHistory, setEditingHistory] = useState<CookingHistoryItem | null>(null);
@@ -219,6 +219,14 @@ export default function RecipesPage() {
     [recipes, detailRecipeId]
   );
 
+  const activeHistoryFilterRecipe = useMemo(
+    () =>
+      historyFilterRecipeId
+        ? recipes.find((r) => r.id === historyFilterRecipeId) || null
+        : null,
+    [recipes, historyFilterRecipeId]
+  );
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setAppliedQuery(searchInput);
@@ -249,144 +257,128 @@ export default function RecipesPage() {
           </div>
         </header>
 
-        {/* 상단 컨트롤 영역: 좌측 통합 검색·필터 / 우측 2줄 액션 버튼 */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 mb-4">
-          {/* 좌측: 통합 검색바 + 즐겨찾기/장르 필터 */}
-          <div className="flex flex-col gap-2 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setOnlyFavorites((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-colors cursor-pointer ${
-                  onlyFavorites
-                    ? 'bg-amber-100 border-amber-400 text-amber-900 shadow-xs'
-                    : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                <Star
-                  className={`w-3.5 h-3.5 ${
-                    onlyFavorites ? 'fill-amber-400 text-amber-500' : 'text-slate-400'
-                  }`}
-                />
-                즐겨찾기만 보기
-              </button>
+        {/* 상단 필터 바 (즐겨찾기 / 장르) */}
+        <div className="flex flex-wrap items-center gap-2 mb-2.5">
+          <button
+            type="button"
+            onClick={() => setOnlyFavorites((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-colors cursor-pointer ${
+              onlyFavorites
+                ? 'bg-amber-100 border-amber-400 text-amber-900 shadow-xs'
+                : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <Star
+              className={`w-3.5 h-3.5 ${
+                onlyFavorites ? 'fill-amber-400 text-amber-500' : 'text-slate-400'
+              }`}
+            />
+            즐겨찾기만 보기
+          </button>
 
-              <select
-                value={genreFilter}
-                onChange={(e) => setGenreFilter(e.target.value as RecipeGenre | 'ALL')}
-                className="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-300 text-slate-700 cursor-pointer"
-              >
-                <option value="ALL">전체 장르</option>
-                {RECIPE_GENRES.map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
-              </select>
+          <select
+            value={genreFilter}
+            onChange={(e) => setGenreFilter(e.target.value as RecipeGenre | 'ALL')}
+            className="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-300 text-slate-700 cursor-pointer"
+          >
+            <option value="ALL">전체 장르</option>
+            {RECIPE_GENRES.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </select>
 
-              {(appliedQuery || onlyFavorites || genreFilter !== 'ALL') && (
+          {(appliedQuery || onlyFavorites || genreFilter !== 'ALL') && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchInput('');
+                setAppliedQuery('');
+                setOnlyFavorites(false);
+                setGenreFilter('ALL');
+              }}
+              className="text-xs font-bold text-slate-500 hover:text-slate-800 underline cursor-pointer ml-1"
+            >
+              필터 초기화
+            </button>
+          )}
+        </div>
+
+        {/* 1열 컨트롤 바: 좌측 통합 검색창 / 우측 [레시피 추가] [레시피 삭제] [요리 이력] */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+          <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 flex-1">
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchInput}
+                onChange={(e) => {
+                  setSearchInput(e.target.value);
+                  setAppliedQuery(e.target.value);
+                }}
+                placeholder="레시피명, 재료명(양파), 태그, 장르 통합 검색..."
+                className="w-full bg-white border border-slate-300 rounded-xl pl-9 pr-8 py-2 text-sm font-semibold text-slate-800 focus:border-[#1b4d5c] outline-none"
+              />
+              {searchInput && (
                 <button
                   type="button"
                   onClick={() => {
                     setSearchInput('');
                     setAppliedQuery('');
-                    setOnlyFavorites(false);
-                    setGenreFilter('ALL');
                   }}
-                  className="text-xs font-bold text-slate-500 hover:text-slate-800 underline cursor-pointer ml-1"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
                 >
-                  필터 초기화
+                  <X className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
+            <button
+              type="submit"
+              className="px-4 py-2 text-sm font-extrabold rounded-xl bg-[#1b4d5c] hover:bg-[#133844] text-white shadow-sm cursor-pointer transition-colors shrink-0"
+            >
+              검색
+            </button>
+          </form>
 
-            <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
-              <div className="relative flex-1 max-w-md">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={searchInput}
-                  onChange={(e) => {
-                    setSearchInput(e.target.value);
-                    setAppliedQuery(e.target.value);
-                  }}
-                  placeholder="레시피명, 재료명(양파), 태그, 장르 통합 검색..."
-                  className="w-full bg-white border border-slate-300 rounded-xl pl-9 pr-8 py-2 text-sm font-semibold text-slate-800 focus:border-[#1b4d5c] outline-none"
-                />
-                {searchInput && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchInput('');
-                      setAppliedQuery('');
-                    }}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-              <button
-                type="submit"
-                className="px-4 py-2 text-sm font-extrabold rounded-xl bg-[#1b4d5c] hover:bg-[#133844] text-white shadow-sm cursor-pointer transition-colors shrink-0"
-              >
-                검색
-              </button>
-            </form>
-          </div>
+          {/* 우측 1열 액션 버튼 */}
+          <div className="flex flex-wrap items-center gap-2 justify-end shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setIsDeleteMode(false);
+                setEditingRecipe(null);
+                setRecipeFormOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-extrabold rounded-xl bg-[#1b4d5c] hover:bg-[#133844] text-white shadow-sm cursor-pointer transition-colors"
+            >
+              <Plus className="w-4 h-4" /> 레시피 추가
+            </button>
 
-          {/* 우측: 2단 액션 버튼 (요리 이력 추가 / 요리 이력 / 레시피 추가 / 레시피 삭제) */}
-          <div className="flex flex-col gap-2 shrink-0">
-            <div className="flex items-center gap-2 justify-end">
-              <button
-                type="button"
-                disabled={recipes.length === 0}
-                onClick={() => {
-                  setEditingHistory(null);
-                  setHistoryDefaultRecipeId('');
-                  setHistoryFormOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-extrabold rounded-xl bg-[#1b4d5c] hover:bg-[#133844] text-white shadow-sm disabled:opacity-40 cursor-pointer transition-colors"
-              >
-                <UtensilsCrossed className="w-4 h-4" /> 요리 이력 추가
-              </button>
+            <button
+              type="button"
+              disabled={recipes.length === 0}
+              onClick={() => setIsDeleteMode((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-extrabold rounded-xl shadow-sm disabled:opacity-40 cursor-pointer transition-colors ${
+                isDeleteMode
+                  ? 'bg-rose-600 hover:bg-rose-700 text-white ring-2 ring-rose-300'
+                  : 'bg-[#1b4d5c] hover:bg-[#133844] text-white'
+              }`}
+            >
+              <Trash2 className="w-4 h-4" />
+              {isDeleteMode ? '삭제 모드 종료' : '레시피 삭제'}
+            </button>
 
-              <button
-                type="button"
-                onClick={() => setHistoryListOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-extrabold rounded-xl bg-[#1b4d5c] hover:bg-[#133844] text-white shadow-sm cursor-pointer transition-colors"
-              >
-                <History className="w-4 h-4" /> 요리 이력
-              </button>
-            </div>
-
-            <div className="flex items-center gap-2 justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsDeleteMode(false);
-                  setEditingRecipe(null);
-                  setRecipeFormOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-extrabold rounded-xl bg-[#1b4d5c] hover:bg-[#133844] text-white shadow-sm cursor-pointer transition-colors"
-              >
-                <Plus className="w-4 h-4" /> 레시피 추가
-              </button>
-
-              <button
-                type="button"
-                disabled={recipes.length === 0}
-                onClick={() => setIsDeleteMode((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-extrabold rounded-xl shadow-sm disabled:opacity-40 cursor-pointer transition-colors ${
-                  isDeleteMode
-                    ? 'bg-rose-600 hover:bg-rose-700 text-white ring-2 ring-rose-300'
-                    : 'bg-[#1b4d5c] hover:bg-[#133844] text-white'
-                }`}
-              >
-                <Trash2 className="w-4 h-4" />
-                {isDeleteMode ? '삭제 모드 종료' : '레시피 삭제'}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setHistoryFilterRecipeId(null);
+                setHistoryListOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-extrabold rounded-xl bg-[#1b4d5c] hover:bg-[#133844] text-white shadow-sm cursor-pointer transition-colors"
+            >
+              <History className="w-4 h-4" /> 요리 이력
+            </button>
           </div>
         </div>
 
@@ -619,6 +611,7 @@ export default function RecipesPage() {
         <RecipeDetailModal
           recipe={activeDetailRecipe}
           imageVersion={imageVersionMap[activeDetailRecipe.id]}
+          disableEscape={historyListOpen || historyFormOpen}
           onClose={() => setDetailRecipeId(null)}
           onEdit={(target) => {
             setDetailRecipeId(null);
@@ -626,10 +619,9 @@ export default function RecipesPage() {
             setRecipeFormOpen(true);
           }}
           onToggleFavorite={handleToggleFavorite}
-          onAddHistory={(target) => {
-            setEditingHistory(null);
-            setHistoryDefaultRecipeId(target.id);
-            setHistoryFormOpen(true);
+          onViewHistory={(target) => {
+            setHistoryFilterRecipeId(target.id);
+            setHistoryListOpen(true);
           }}
         />
       )}
@@ -657,15 +649,21 @@ export default function RecipesPage() {
         />
       )}
 
-      {/* 3. 요리 이력 목록 팝업 */}
+      {/* 3. 요리 이력 목록 팝업 (메인에서는 전체, 상세 모달에서는 해당 레시피 필터) */}
       {historyListOpen && (
         <CookingHistoryListModal
           recipes={recipes}
+          filterRecipe={activeHistoryFilterRecipe}
           refreshKey={historyRefreshKey}
-          onClose={() => setHistoryListOpen(false)}
-          onAddNew={() => {
+          disableEscape={historyFormOpen}
+          onClose={() => {
+            setHistoryListOpen(false);
+            setHistoryFilterRecipeId(null);
+          }}
+          onClearFilter={() => setHistoryFilterRecipeId(null)}
+          onAddNew={(recipeId) => {
             setEditingHistory(null);
-            setHistoryDefaultRecipeId('');
+            setHistoryDefaultRecipeId(recipeId || '');
             setHistoryFormOpen(true);
           }}
           onEditHistory={(history) => {
@@ -674,6 +672,7 @@ export default function RecipesPage() {
           }}
           onOpenRecipeDetail={(recipeId) => {
             setHistoryListOpen(false);
+            setHistoryFilterRecipeId(null);
             setDetailRecipeId(recipeId);
           }}
         />

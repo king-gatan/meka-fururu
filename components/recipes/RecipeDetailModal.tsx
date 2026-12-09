@@ -9,7 +9,7 @@ import {
   Pencil,
   Clock,
   ImageOff,
-  UtensilsCrossed,
+  History,
 } from 'lucide-react';
 import {
   type RecipeItem,
@@ -27,19 +27,21 @@ const recipeHandwriting = Gaegu({
 type Props = {
   recipe: RecipeItem;
   imageVersion?: number;
+  disableEscape?: boolean;
   onClose: () => void;
   onEdit: (recipe: RecipeItem) => void;
   onToggleFavorite: (recipe: RecipeItem) => void;
-  onAddHistory: (recipe: RecipeItem) => void;
+  onViewHistory: (recipe: RecipeItem) => void;
 };
 
 export default function RecipeDetailModal({
   recipe,
   imageVersion,
+  disableEscape = false,
   onClose,
   onEdit,
   onToggleFavorite,
-  onAddHistory,
+  onViewHistory,
 }: Props) {
   const [imgError, setImgError] = useState(false);
 
@@ -48,12 +50,13 @@ export default function RecipeDetailModal({
   }, [recipe.id, imageVersion]);
 
   useEffect(() => {
+    if (disableEscape) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, [disableEscape, onClose]);
 
   const imgSrc = getRecipeImageUrl(recipe.id, imageVersion);
   const sortedSteps = [...recipe.steps].sort((a, b) => (a.step || 0) - (b.step || 0));
@@ -120,10 +123,10 @@ export default function RecipeDetailModal({
 
             <button
               type="button"
-              onClick={() => onAddHistory(recipe)}
+              onClick={() => onViewHistory(recipe)}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-extrabold rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 cursor-pointer"
             >
-              <UtensilsCrossed className="w-3.5 h-3.5 text-[#1b4d5c]" /> 이력 기록
+              <History className="w-3.5 h-3.5 text-[#1b4d5c]" /> 요리 이력
             </button>
 
             <button
