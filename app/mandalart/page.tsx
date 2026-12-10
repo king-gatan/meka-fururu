@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
+import { Gaegu } from 'next/font/google';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -31,6 +32,12 @@ import {
   resolveBlockColors,
   calcMainProgress,
 } from '@/lib/mandalartTypes';
+
+const mandalartFont = Gaegu({
+  subsets: ['latin'],
+  weight: ['400', '700'],
+  display: 'swap',
+});
 
 type EditModalState =
   | { kind: 'board'; board: MandalartBoard | null }
@@ -337,15 +344,19 @@ export default function MandalartPage() {
               <ChevronLeft className="w-5 h-5" />
             </button>
 
-            <div className="min-w-[180px] px-5 py-2 rounded-xl bg-slate-200/85 border border-slate-300 text-slate-900 font-black text-base sm:text-lg text-center flex items-center justify-center gap-1.5">
+            <div
+              className={`${mandalartFont.className} min-w-[180px] px-5 py-1.5 rounded-xl bg-slate-200/85 border border-slate-300 text-slate-900 font-bold text-xl sm:text-2xl text-center flex items-center justify-center gap-1.5`}
+            >
               {isLoadingBoards ? (
-                <span className="text-sm font-bold text-slate-500">불러오는 중...</span>
+                <span className="font-sans text-sm font-bold text-slate-500">
+                  불러오는 중...
+                </span>
               ) : currentBoard ? (
                 <>
                   <span>{formatBoardTitle(currentBoard)}</span>
                   {currentBoard.is_archived && (
                     <span
-                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-700 text-white text-[10px] font-extrabold"
+                      className="font-sans inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-700 text-white text-[10px] font-extrabold"
                       title="마감된 보드"
                     >
                       <Archive className="w-3 h-3" /> 마감
@@ -353,7 +364,9 @@ export default function MandalartPage() {
                   )}
                 </>
               ) : (
-                <span className="text-sm font-bold text-slate-400">만다라트 없음</span>
+                <span className="font-sans text-sm font-bold text-slate-400">
+                  만다라트 없음
+                </span>
               )}
             </div>
 
@@ -455,7 +468,9 @@ export default function MandalartPage() {
             currentBoard && (
               <div className="overflow-x-auto">
                 {/* 3x3 블록 컨테이너 (각 블록 내부에 3x3 셀 = 총 9x9) */}
-                <div className="min-w-[840px] grid grid-cols-3 border-2 border-slate-800 rounded-md overflow-hidden bg-slate-800 gap-[2px]">
+                <div
+                  className={`${mandalartFont.className} min-w-[840px] grid grid-cols-3 border-2 border-slate-800 rounded-md overflow-hidden bg-slate-800 gap-[2px]`}
+                >
                   {[0, 1, 2].map((blockRow) =>
                     [0, 1, 2].map((blockCol) => {
                       const isCenterBlock = blockRow === 1 && blockCol === 1;
@@ -496,11 +511,11 @@ export default function MandalartPage() {
                                           : '더블 클릭하여 핵심 목표 상세 보기'
                                       }
                                     >
-                                      <span className="text-xs sm:text-[13px] font-black leading-snug break-keep">
+                                      <span className="text-lg sm:text-[20px] font-bold leading-tight break-keep">
                                         {currentBoard.core_goal}
                                       </span>
                                       {showProgress && (
-                                        <span className="mt-1.5 px-1.5 py-0.5 rounded bg-white/15 text-[10px] font-extrabold text-amber-200">
+                                        <span className="font-sans mt-1.5 px-1.5 py-0.5 rounded bg-white/15 text-[10px] font-extrabold text-amber-200">
                                           전체 {boardOverallStats.overallAvgPct}%
                                         </span>
                                       )}
@@ -541,18 +556,18 @@ export default function MandalartPage() {
                                   >
                                     {slotMain ? (
                                       <>
-                                        <span className="text-xs sm:text-[13px] font-black text-slate-900 leading-snug break-keep">
+                                        <span className="text-base sm:text-[18px] font-bold text-slate-900 leading-tight break-keep">
                                           {slotMain.title}
                                         </span>
                                         {showProgress && slotStats && (
-                                          <span className="mt-1 px-1.5 py-0.5 rounded bg-white/75 text-[10px] font-extrabold text-[#1b4d5c]">
+                                          <span className="font-sans mt-1 px-1.5 py-0.5 rounded bg-white/75 text-[10px] font-extrabold text-[#1b4d5c]">
                                             평균 {slotStats.avgFilledPct}%
                                           </span>
                                         )}
                                       </>
                                     ) : (
                                       isEditMode && (
-                                        <span className="text-[11px] font-bold text-slate-300">
+                                        <span className="font-sans text-[11px] font-bold text-slate-300">
                                           + 항목{innerSlot}
                                         </span>
                                       )
@@ -600,18 +615,18 @@ export default function MandalartPage() {
                                   >
                                     {blockMain ? (
                                       <>
-                                        <span className="text-xs sm:text-[13px] font-black text-slate-900 leading-snug break-keep">
+                                        <span className="text-base sm:text-[18px] font-bold text-slate-900 leading-tight break-keep">
                                           {blockMain.title}
                                         </span>
                                         {showProgress && stats && (
-                                          <span className="mt-1 px-1.5 py-0.5 rounded bg-white/75 text-[10px] font-extrabold text-[#1b4d5c]">
+                                          <span className="font-sans mt-1 px-1.5 py-0.5 rounded bg-white/75 text-[10px] font-extrabold text-[#1b4d5c]">
                                             평균 {stats.avgFilledPct}%
                                           </span>
                                         )}
                                       </>
                                     ) : (
                                       isEditMode && (
-                                        <span className="text-[11px] font-bold text-slate-300">
+                                        <span className="font-sans text-[11px] font-bold text-slate-300">
                                           + 메인{outerMainSlot}
                                         </span>
                                       )
@@ -658,7 +673,7 @@ export default function MandalartPage() {
                                   {subItem ? (
                                     <>
                                       <span
-                                        className={`text-[11px] sm:text-xs font-bold leading-snug break-keep ${
+                                        className={`text-[15px] sm:text-[16px] font-bold leading-snug break-keep ${
                                           subItem.status === '중지'
                                             ? 'line-through text-slate-400'
                                             : 'text-slate-800'
@@ -668,7 +683,7 @@ export default function MandalartPage() {
                                       </span>
                                       {showProgress && (
                                         <span
-                                          className={`mt-1 px-1.5 py-0.5 rounded text-[10px] font-extrabold whitespace-nowrap ${
+                                          className={`font-sans mt-1 px-1.5 py-0.5 rounded text-[10px] font-extrabold whitespace-nowrap ${
                                             STATUS_BADGE_CLASS[subItem.status]
                                           }`}
                                         >
@@ -679,7 +694,7 @@ export default function MandalartPage() {
                                   ) : (
                                     isEditMode &&
                                     blockMain && (
-                                      <span className="text-[10px] font-semibold text-slate-300">
+                                      <span className="font-sans text-[10px] font-semibold text-slate-300">
                                         +
                                       </span>
                                     )
