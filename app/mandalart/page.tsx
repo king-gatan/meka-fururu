@@ -345,7 +345,7 @@ export default function MandalartPage() {
             </button>
 
             <div
-              className={`${mandalartFont.className} min-w-[180px] px-5 py-1.5 rounded-xl bg-slate-200/85 border border-slate-300 text-slate-900 font-bold text-xl sm:text-2xl text-center flex items-center justify-center gap-1.5`}
+              className={`${mandalartFont.className} min-w-[180px] px-5 py-1.5 rounded-xl bg-slate-200/85 border border-slate-300 text-slate-900 font-bold text-2xl sm:text-3xl text-center flex items-center justify-center gap-1.5`}
             >
               {isLoadingBoards ? (
                 <span className="font-sans text-sm font-bold text-slate-500">
@@ -511,7 +511,7 @@ export default function MandalartPage() {
                                           : '더블 클릭하여 핵심 목표 상세 보기'
                                       }
                                     >
-                                      <span className="text-lg sm:text-[20px] font-bold leading-tight break-keep">
+                                      <span className="text-2xl sm:text-[26px] font-bold leading-tight break-keep">
                                         {currentBoard.core_goal}
                                       </span>
                                       {showProgress && (
@@ -556,7 +556,7 @@ export default function MandalartPage() {
                                   >
                                     {slotMain ? (
                                       <>
-                                        <span className="text-base sm:text-[18px] font-bold text-slate-900 leading-tight break-keep">
+                                        <span className="text-xl sm:text-[22px] font-bold text-slate-900 leading-tight break-keep">
                                           {slotMain.title}
                                         </span>
                                         {showProgress && slotStats && (
@@ -673,7 +673,7 @@ export default function MandalartPage() {
                                   {subItem ? (
                                     <>
                                       <span
-                                        className={`text-[15px] sm:text-[16px] font-bold leading-snug break-keep ${
+                                        className={`text-[18px] sm:text-[20px] font-bold leading-snug break-keep ${
                                           subItem.status === '중지'
                                             ? 'line-through text-slate-400'
                                             : 'text-slate-800'
@@ -683,7 +683,7 @@ export default function MandalartPage() {
                                       </span>
                                       {showProgress && (
                                         <span
-                                          className={`font-sans mt-1 px-1.5 py-0.5 rounded text-[10px] font-extrabold whitespace-nowrap ${
+                                          className={`font-sans mt-1 px-1.5 py-0.5 rounded text-xs font-extrabold whitespace-nowrap ${
                                             STATUS_BADGE_CLASS[subItem.status]
                                           }`}
                                         >
