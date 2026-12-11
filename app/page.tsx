@@ -24,7 +24,7 @@ const MENU_ITEMS = [
   { href: '/memo', label: '메모', icon: StickyNote, color: 'text-amber-500', ready: true },
   { href: '/diary', label: '일기', icon: BookHeart, color: 'text-rose-500', ready: false },
   { href: '/bugs', label: '버그 리스트', icon: Bug, color: 'text-red-600', ready: false },
-  { href: '/projects', label: '프로젝트', icon: FolderKanban, color: 'text-indigo-600', ready: false },
+  { href: '/projects', label: '프로젝트', icon: FolderKanban, color: 'text-indigo-600', ready: true },
   { href: '/mandalart', label: '만다라트', icon: Grid3X3, color: 'text-violet-600', ready: true },
   { href: '/recipes', label: '레시피', icon: UtensilsCrossed, color: 'text-orange-500', ready: true },
   { href: '/medical-records', label: '의료 기록', icon: Stethoscope, color: 'text-teal-600', ready: true },
