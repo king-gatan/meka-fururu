@@ -16,7 +16,7 @@ import {
   type BodyPartMajor,
   BODY_PART_BADGE_CLASS,
   formatCleanNumber,
-  getSundayWeekRange,
+  getMondayWeekRange,
   parseYmdToDate,
   toYmd,
 } from '@/lib/workoutTypes';
@@ -38,14 +38,8 @@ export default function WorkoutStatsModal({
   const [tab, setTab] = useState<StatTab>('weekly');
   const [chartMetric, setChartMetric] = useState<ChartMetric>('sets');
 
-  // 주간 기준일 & 월간 기준 연·월
-  const [weekAnchorYmd, setWeekAnchorYmd] = useState(todayStr || '2026-12-13');
-  const [monthYear, setMonthYear] = useState(() =>
-    todayStr ? Number(todayStr.slice(0, 4)) : 2026
-  );
-  const [monthNum, setMonthNum] = useState(() =>
-    todayStr ? Number(todayStr.slice(5, 7)) : 12
-  );
+  // 주간·월간 공용 기준 날짜 (두 탭 간 항상 동기화)
+  const [anchorYmd, setAnchorYmd] = useState<string>(todayStr || '2026-12-13');
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -55,58 +49,78 @@ export default function WorkoutStatsModal({
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  // 주간/월간 날짜 범위 및 일자 슬롯 생성
+  // 주간(월~일) / 월간 날짜 범위 및 일자 슬롯 생성
   const periodInfo = useMemo(() => {
     if (tab === 'weekly') {
-      const range = getSundayWeekRange(weekAnchorYmd);
+      const range = getMondayWeekRange(anchorYmd);
       return {
-        label: `${range.startYmd} (일) ~ ${range.endYmd} (토)`,
+        label: `${range.startYmd} (월) ~ ${range.endYmd} (일)`,
         startYmd: range.startYmd,
         endYmd: range.endYmd,
-        slots: range.days.map((d) => ({
+        slots: range.days.map((d, idx) => ({
           ymd: d.ymd,
           shortLabel: d.label,
           subLabel: `${d.dayNum}일`,
+          dayIndex: idx, // 0=월 .. 5=토, 6=일
         })),
       };
     }
 
-    const daysInMonth = new Date(monthYear, monthNum, 0).getDate();
-    const ymPrefix = `${monthYear}-${String(monthNum).padStart(2, '0')}`;
+    const base = parseYmdToDate(anchorYmd);
+    const year = base.getFullYear();
+    const month = base.getMonth() + 1;
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const ymPrefix = `${year}-${String(month).padStart(2, '0')}`;
     const slots = [];
+
     for (let d = 1; d <= daysInMonth; d++) {
+      const dow = new Date(year, month - 1, d, 12, 0, 0).getDay();
       slots.push({
         ymd: `${ymPrefix}-${String(d).padStart(2, '0')}`,
         shortLabel: String(d),
         subLabel: '',
+        dayIndex: (dow + 6) % 7, // 5=토, 6=일
       });
     }
+
     return {
-      label: `${monthYear}년 ${monthNum}월`,
+      label: `${year}년 ${month}월`,
       startYmd: slots[0].ymd,
       endYmd: slots[slots.length - 1].ymd,
       slots,
     };
-  }, [tab, weekAnchorYmd, monthYear, monthNum]);
+  }, [tab, anchorYmd]);
+
+  const isCurrentPeriod =
+    Boolean(todayStr) &&
+    todayStr >= periodInfo.startYmd &&
+    todayStr <= periodInfo.endYmd;
 
   const movePeriod = (delta: -1 | 1) => {
+    const cur = parseYmdToDate(anchorYmd);
     if (tab === 'weekly') {
-      const d = parseYmdToDate(weekAnchorYmd);
-      d.setDate(d.getDate() + delta * 7);
-      setWeekAnchorYmd(toYmd(d));
-    } else {
-      let m = monthNum + delta;
-      let y = monthYear;
-      if (m < 1) {
-        m = 12;
-        y -= 1;
-      } else if (m > 12) {
-        m = 1;
-        y += 1;
-      }
-      setMonthYear(y);
-      setMonthNum(m);
+      cur.setDate(cur.getDate() + delta * 7);
+      setAnchorYmd(toYmd(cur));
+      return;
     }
+
+    // 월 이동 시 말일 초과(예: 3/31 -> 2/28) 방지
+    const curDay = cur.getDate();
+    const targetMonthStart = new Date(
+      cur.getFullYear(),
+      cur.getMonth() + delta,
+      1,
+      12,
+      0,
+      0
+    );
+    const lastDayOfTargetMonth = new Date(
+      targetMonthStart.getFullYear(),
+      targetMonthStart.getMonth() + 1,
+      0
+    ).getDate();
+    targetMonthStart.setDate(Math.min(curDay, lastDayOfTargetMonth));
+    setAnchorYmd(toYmd(targetMonthStart));
   };
 
   // 해당 기간 로그 필터링
@@ -300,6 +314,15 @@ export default function WorkoutStatsModal({
           </div>
 
           <div className="flex items-center gap-2">
+            {!isCurrentPeriod && todayStr && (
+              <button
+                type="button"
+                onClick={() => setAnchorYmd(todayStr)}
+                className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:border-[#1b4d5c] text-[11px] font-extrabold text-[#1b4d5c] cursor-pointer"
+              >
+                오늘
+              </button>
+            )}
             <button
               type="button"
               onClick={() => movePeriod(-1)}
@@ -308,7 +331,7 @@ export default function WorkoutStatsModal({
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="min-w-[200px] text-center text-xs sm:text-sm font-black text-slate-900">
+            <span className="min-w-[215px] text-center text-xs sm:text-sm font-black text-slate-900">
               {periodInfo.label}
             </span>
             <button
@@ -379,7 +402,7 @@ export default function WorkoutStatsModal({
           <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-black text-slate-700">
-                {tab === 'weekly' ? '요일별 운동량' : '일자별 운동량'} ({metricUnit})
+                {tab === 'weekly' ? '요일별 운동량 (월~일)' : '일자별 운동량'} ({metricUnit})
               </h3>
               <div className="inline-flex rounded-lg border border-slate-200 overflow-hidden text-[11px] font-extrabold">
                 {(
@@ -444,23 +467,37 @@ export default function WorkoutStatsModal({
             </div>
 
             <div className="flex items-center gap-1 sm:gap-2 px-1">
-              {stats.chartBars.map((bar) => (
-                <div
-                  key={`lbl-${bar.ymd}`}
-                  className="flex-1 text-center leading-tight"
-                >
+              {stats.chartBars.map((bar) => {
+                const isSaturday = bar.dayIndex === 5;
+                const isSunday = bar.dayIndex === 6;
+                const labelColor = isSunday
+                  ? 'text-rose-500'
+                  : isSaturday
+                  ? 'text-blue-500'
+                  : tab === 'weekly'
+                  ? 'text-slate-700'
+                  : 'text-slate-500';
+
+                return (
                   <div
-                    className={`font-bold ${
-                      tab === 'weekly' ? 'text-xs text-slate-700' : 'text-[9px] text-slate-500'
-                    }`}
+                    key={`lbl-${bar.ymd}`}
+                    className="flex-1 text-center leading-tight"
                   >
-                    {bar.shortLabel}
+                    <div
+                      className={`font-bold ${
+                        tab === 'weekly' ? 'text-xs' : 'text-[9px]'
+                      } ${labelColor}`}
+                    >
+                      {bar.shortLabel}
+                    </div>
+                    {bar.subLabel && (
+                      <div className="text-[10px] text-slate-400">
+                        {bar.subLabel}
+                      </div>
+                    )}
                   </div>
-                  {bar.subLabel && (
-                    <div className="text-[10px] text-slate-400">{bar.subLabel}</div>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 

@@ -186,7 +186,9 @@ export function formatConditionText(rating: number | null): string {
 export function formatCleanNumber(val: number | null | undefined): string {
   if (val === null || val === undefined || Number.isNaN(Number(val))) return '-';
   const num = Number(val);
-  return Number.isInteger(num) ? num.toLocaleString('ko-KR') : Number(num.toFixed(2)).toLocaleString('ko-KR');
+  return Number.isInteger(num)
+    ? num.toLocaleString('ko-KR')
+    : Number(num.toFixed(2)).toLocaleString('ko-KR');
 }
 
 /** 메인 테이블 '세트 횟수 / 이동 거리' 셀 요약 표시 */
@@ -228,22 +230,23 @@ export function parseYmdToDate(ymd: string): Date {
   return new Date(y, (m || 1) - 1, d || 1, 12, 0, 0);
 }
 
-/** 해당 날짜가 속한 주 (일요일 ~ 토요일) 시작일·종료일 계산 */
-export function getSundayWeekRange(baseYmd: string): {
+/** 해당 날짜가 속한 주 (월요일 ~ 일요일) 시작일·종료일 계산 */
+export function getMondayWeekRange(baseYmd: string): {
   startYmd: string;
   endYmd: string;
   days: Array<{ ymd: string; label: string; dayNum: number }>;
 } {
   const base = parseYmdToDate(baseYmd);
-  const dow = base.getDay(); // 0=일..6=토
-  const sunday = new Date(base);
-  sunday.setDate(base.getDate() - dow);
+  const dow = base.getDay(); // 0=일, 1=월, ..., 6=토
+  const offsetFromMonday = (dow + 6) % 7; // 월=0, 화=1, ..., 토=5, 일=6
+  const monday = new Date(base);
+  monday.setDate(base.getDate() - offsetFromMonday);
 
-  const labels = ['일', '월', '화', '수', '목', '금', '토'];
+  const labels = ['월', '화', '수', '목', '금', '토', '일'];
   const days = [];
   for (let i = 0; i < 7; i++) {
-    const cur = new Date(sunday);
-    cur.setDate(sunday.getDate() + i);
+    const cur = new Date(monday);
+    cur.setDate(monday.getDate() + i);
     days.push({
       ymd: toYmd(cur),
       label: labels[i],
