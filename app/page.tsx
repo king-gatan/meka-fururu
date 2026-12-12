@@ -29,7 +29,7 @@ const MENU_ITEMS = [
   { href: '/recipes', label: '레시피', icon: UtensilsCrossed, color: 'text-orange-500', ready: true },
   { href: '/medical-records', label: '의료 기록', icon: Stethoscope, color: 'text-teal-600', ready: true },
   { href: '/books', label: '독서', icon: BookOpen, color: 'text-cyan-600', ready: false },
-  { href: '/workout', label: '운동 기록', icon: Dumbbell, color: 'text-sky-600', ready: false },
+  { href: '/workout', label: '운동 기록', icon: Dumbbell, color: 'text-sky-600', ready: true },
   { href: '/travel', label: '여행 기록', icon: Plane, color: 'text-blue-500', ready: false },
   { href: '/reviews', label: '리뷰', icon: Star, color: 'text-yellow-500', ready: false },
   { href: '/study', label: '스터디', icon: GraduationCap, color: 'text-purple-600', ready: false },
