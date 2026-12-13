@@ -541,7 +541,7 @@ export default function BugsPage() {
                                 className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-extrabold shrink-0"
                                 title="해결 아이디어 기록됨"
                               >
-                                <Lightbulb className="w-2.5 h-2.5" /> 아이디어
+                                <Lightbulb className="w-2.5 h-2.5" /> 해결책 있음
                               </span>
                             )}
                           </div>
