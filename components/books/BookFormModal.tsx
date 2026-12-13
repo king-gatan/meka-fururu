@@ -298,11 +298,11 @@ export default function BookFormModal({
     setIsDeleting(false);
 
     if (error) {
-      setErrorMsg(`도서 삭제 실패: ${error.message}`);
+      setErrorMsg(`독서 삭제 실패: ${error.message}`);
       return;
     }
 
-    onSaved(`"${initialBook.title}" 도서 기록이 삭제되었습니다.`);
+    onSaved(`"${initialBook.title}" 독서 기록이 삭제되었습니다.`);
   };
 
   return (
@@ -313,7 +313,7 @@ export default function BookFormModal({
           <div className="flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-[#d9a773]" />
             <h2 className="text-base sm:text-lg font-extrabold">
-              {isEdit ? '도서 기록 편집' : '새 도서 기록 추가'}
+              {isEdit ? '독서 기록 편집' : '새 독서 기록 추가'}
             </h2>
           </div>
           <button

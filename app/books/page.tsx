@@ -252,7 +252,7 @@ export default function BooksPage() {
             }}
             className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-extrabold rounded-xl bg-[#2c241d] hover:bg-[#47392d] text-[#f8f3ea] shadow-sm cursor-pointer transition-colors"
           >
-            <Plus className="w-4 h-4" /> 도서 기록 추가
+            <Plus className="w-4 h-4" /> 독서 기록 추가
           </button>
         </div>
 
@@ -262,14 +262,14 @@ export default function BooksPage() {
           <header className="px-6 sm:px-10 pt-8 pb-6 border-b border-[#e5dac6] bg-gradient-to-b from-[#faf5eb] to-[#fdfbf6]">
             <div className="text-center space-y-1.5">
               <div className="text-[11px] font-mono tracking-[0.35em] uppercase text-[#8c5a3c] font-bold">
-                TABLE OF CONTENTS · PERSONAL LIBRARY
+                PERSONAL LIBRARY
               </div>
               <div className="flex items-center justify-center gap-2.5">
                 <BookOpen className="w-6 h-6 text-[#8c5a3c]" />
                 <h1
                   className={`${bookSerif.className} text-3xl sm:text-4xl font-bold text-[#231c16] tracking-wide`}
                 >
-                  독서 목차
+                  독서 기록
                 </h1>
               </div>
             </div>
@@ -475,7 +475,7 @@ export default function BooksPage() {
                     </p>
                     {books.length === 0 && (
                       <p className="text-xs text-[#9c8c7a]">
-                        우측 상단 [도서 기록 추가] 버튼으로 첫 번째 책을 등록해 보세요.
+                        우측 상단 [독서 기록 추가] 버튼으로 첫 번째 책을 등록해 보세요.
                       </p>
                     )}
                   </div>
