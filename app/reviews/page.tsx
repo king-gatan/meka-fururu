@@ -420,7 +420,7 @@ export default function ReviewsPage() {
                         분류
                       </th>
                       <th className="py-3 px-4 font-black text-left">
-                        제목 · 리뷰 대상 · 목차
+                        제목 · 리뷰 대상
                       </th>
                       <th className="py-3 px-3 font-black w-24 text-center">
                         평점
@@ -507,21 +507,8 @@ export default function ReviewsPage() {
                                 </p>
                               )}
 
-                              {(review.toc.length > 0 || review.tags.length > 0) && (
+                              {review.tags.length > 0 && (
                                 <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                                  {review.toc.slice(0, 4).map((heading, i) => (
-                                    <span
-                                      key={`${heading}-${i}`}
-                                      className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100/75 text-amber-950"
-                                    >
-                                      {i + 1}. {heading}
-                                    </span>
-                                  ))}
-                                  {review.toc.length > 4 && (
-                                    <span className="text-[10px] font-bold text-slate-400">
-                                      +{review.toc.length - 4}
-                                    </span>
-                                  )}
                                   {review.tags.slice(0, 3).map((tag) => (
                                     <span
                                       key={tag}
