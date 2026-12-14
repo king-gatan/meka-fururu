@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { Gowun_Dodum } from 'next/font/google';
 import {
   X,
   Pencil,
@@ -21,6 +22,12 @@ import {
   REVIEW_STATUS_META,
   formatKstDateTime,
 } from '@/lib/reviewTypes';
+
+const reviewReadingFont = Gowun_Dodum({
+  subsets: ['latin'],
+  weight: '400',
+  display: 'swap',
+});
 
 type Props = {
   review: ReviewItem;
@@ -81,13 +88,17 @@ export default function ReviewDetailModal({ review, onClose, onEdit }: Props) {
               )}
             </div>
 
-            <h2 className="text-lg sm:text-xl font-black leading-snug break-words flex items-center gap-2">
+            <h2
+              className={`${reviewReadingFont.className} text-xl sm:text-2xl font-bold leading-snug tracking-[-0.01em] break-words flex items-center gap-2`}
+            >
               <NotebookPen className="w-5 h-5 text-amber-300 shrink-0" />
               <span>{review.title}</span>
             </h2>
 
             {review.subject_name?.trim() && (
-              <p className="text-xs sm:text-sm font-bold text-sky-200 mt-0.5">
+              <p
+                className={`${reviewReadingFont.className} text-sm text-sky-200 mt-0.5`}
+              >
                 리뷰 대상: {review.subject_name}
               </p>
             )}
@@ -161,7 +172,9 @@ export default function ReviewDetailModal({ review, onClose, onEdit }: Props) {
               </div>
 
               {review.summary?.trim() && (
-                <div className="bg-amber-50/90 border-l-4 border-amber-400 px-3.5 py-2.5 rounded-r-lg text-sm font-bold text-slate-800 leading-relaxed whitespace-pre-wrap">
+                <div
+                  className={`${reviewReadingFont.className} bg-amber-50/90 border-l-4 border-amber-400 px-3.5 py-2.5 rounded-r-lg text-[15px] sm:text-base text-slate-800 leading-relaxed whitespace-pre-wrap`}
+                >
                   “{review.summary}”
                 </div>
               )}
@@ -202,12 +215,16 @@ export default function ReviewDetailModal({ review, onClose, onEdit }: Props) {
                           <button
                             type="button"
                             onClick={() => scrollToSection(idx)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-sky-50 border border-slate-200 text-xs font-bold text-slate-700 hover:text-[#1e3a5f] cursor-pointer transition-colors"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-sky-50 border border-slate-200 text-xs text-slate-700 hover:text-[#1e3a5f] cursor-pointer transition-colors"
                           >
                             <span className="font-mono text-[11px] font-black text-sky-600">
                               {String(idx + 1).padStart(2, '0')}
                             </span>
-                            <span>{sec.heading || `섹션 ${idx + 1}`}</span>
+                            <span
+                              className={`${reviewReadingFont.className} text-[13px]`}
+                            >
+                              {sec.heading || `섹션 ${idx + 1}`}
+                            </span>
                           </button>
                         </li>
                       ))}
@@ -223,10 +240,14 @@ export default function ReviewDetailModal({ review, onClose, onEdit }: Props) {
                         <ThumbsUp className="w-3.5 h-3.5" /> 핵심 장점 (Pros)
                       </div>
                       {review.pros.length > 0 ? (
-                        <ul className="space-y-1.5 text-xs sm:text-sm text-slate-800">
+                        <ul
+                          className={`${reviewReadingFont.className} space-y-1.5 text-[14px] sm:text-[15px] text-slate-800 leading-relaxed`}
+                        >
                           {review.pros.map((p, i) => (
                             <li key={i} className="flex items-start gap-1.5">
-                              <span className="text-emerald-600 font-black">+</span>
+                              <span className="font-sans text-emerald-600 font-black">
+                                +
+                              </span>
                               <span className="break-words">{p}</span>
                             </li>
                           ))}
@@ -241,10 +262,14 @@ export default function ReviewDetailModal({ review, onClose, onEdit }: Props) {
                         <ThumbsDown className="w-3.5 h-3.5" /> 핵심 단점 (Cons)
                       </div>
                       {review.cons.length > 0 ? (
-                        <ul className="space-y-1.5 text-xs sm:text-sm text-slate-800">
+                        <ul
+                          className={`${reviewReadingFont.className} space-y-1.5 text-[14px] sm:text-[15px] text-slate-800 leading-relaxed`}
+                        >
                           {review.cons.map((c, i) => (
                             <li key={i} className="flex items-start gap-1.5">
-                              <span className="text-rose-600 font-black">-</span>
+                              <span className="font-sans text-rose-600 font-black">
+                                -
+                              </span>
                               <span className="break-words">{c}</span>
                             </li>
                           ))}
@@ -270,8 +295,10 @@ export default function ReviewDetailModal({ review, onClose, onEdit }: Props) {
                         className="scroll-mt-4 space-y-2.5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b-2 border-[#1e3a5f]/25">
-                          <h3 className="text-base sm:text-lg font-black text-[#1e3a5f] flex items-center gap-2">
-                            <span className="px-2 py-0.5 rounded bg-amber-200/80 text-[#1e3a5f] font-mono text-xs font-black">
+                          <h3
+                            className={`${reviewReadingFont.className} text-lg sm:text-[20px] font-bold text-[#1e3a5f] flex items-center gap-2`}
+                          >
+                            <span className="font-mono px-2 py-0.5 rounded bg-amber-200/80 text-[#1e3a5f] text-xs font-black">
                               {String(idx + 1).padStart(2, '0')}
                             </span>
                             <span>{sec.heading || `섹션 ${idx + 1}`}</span>
@@ -287,11 +314,13 @@ export default function ReviewDetailModal({ review, onClose, onEdit }: Props) {
                             )}
                         </div>
 
-                        <div className="text-sm sm:text-[15px] text-slate-800 whitespace-pre-wrap leading-[2rem] break-words px-1">
+                        <div
+                          className={`${reviewReadingFont.className} text-[15px] sm:text-[16px] text-slate-800 whitespace-pre-wrap leading-[2rem] tracking-[-0.01em] break-words px-1`}
+                        >
                           {sec.body?.trim() ? (
                             sec.body
                           ) : (
-                            <span className="text-xs italic text-slate-400">
+                            <span className="font-sans text-xs italic text-slate-400">
                               (내용 미작성)
                             </span>
                           )}

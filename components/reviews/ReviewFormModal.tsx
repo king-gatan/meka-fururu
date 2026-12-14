@@ -533,7 +533,7 @@ export default function ReviewFormModal({
                     type="text"
                     value={summary}
                     onChange={(e) => setSummary(e.target.value)}
-                    placeholder="리뷰의 핵심 결론을 1~2문장으로 요약해 보세요."
+                    placeholder="리뷰를 1~2문장으로 요약해 보세요."
                     className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold focus:border-[#1e3a5f] outline-none"
                   />
                 </div>
@@ -541,7 +541,7 @@ export default function ReviewFormModal({
                 {/* 장단점 */}
                 <div className="sm:col-span-6">
                   <label className="block text-xs font-extrabold text-emerald-700 mb-1">
-                    핵심 장점 (줄바꿈으로 항목 구분)
+                    장점 (줄바꿈으로 항목 구분)
                   </label>
                   <textarea
                     rows={3}
@@ -554,7 +554,7 @@ export default function ReviewFormModal({
 
                 <div className="sm:col-span-6">
                   <label className="block text-xs font-extrabold text-rose-700 mb-1">
-                    핵심 단점 (줄바꿈으로 항목 구분)
+                    단점 (줄바꿈으로 항목 구분)
                   </label>
                   <textarea
                     rows={3}

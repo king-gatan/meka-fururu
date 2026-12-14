@@ -236,7 +236,7 @@ export default function ReviewsPage() {
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
                 <div>
                   <div className="font-mono text-[10px] tracking-[0.28em] uppercase font-bold text-rose-500">
-                    LINED NOTEBOOK · REVIEW ARCHIVE
+                    REVIEW ARCHIVE
                   </div>
                   <div className="flex items-center gap-2.5 mt-1">
                     <NotebookPen className="w-7 h-7 text-[#1e3a5f]" />
