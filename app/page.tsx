@@ -33,7 +33,7 @@ const MENU_ITEMS = [
   { href: '/travel', label: '여행 기록', icon: Plane, color: 'text-blue-500', ready: true },
   { href: '/reviews', label: '리뷰', icon: Star, color: 'text-yellow-500', ready: true },
   { href: '/study', label: '스터디', icon: GraduationCap, color: 'text-purple-600', ready: false },
-  { href: '/programs', label: '프로그램', icon: Cpu, color: 'text-slate-700', ready: false },
+  { href: '/programs', label: '프로그램', icon: Cpu, color: 'text-slate-700', ready: true },
 ];
 
 export default function HomePage() {
