@@ -134,21 +134,21 @@ export function formatKoreanFullDate(ymd: string): {
   };
 }
 
-/** 월요일 시작(월~일) 월간 달력 셀 배열 생성 */
+/** 일요일 시작(일~토) 월간 달력 셀 배열 생성 */
 export type CalendarCell = {
   ymd: string;
   dayNum: number;
   inCurrentMonth: boolean;
-  dayOfWeekIdx: number; // 0=월 .. 5=토, 6=일
+  dayOfWeekIdx: number; // 0=일, 1=월 .. 5=금, 6=토
 };
 
-export function buildMondayCalendarGrid(
+export function buildSundayCalendarGrid(
   year: number,
   month: number // 1 ~ 12
 ): CalendarCell[] {
   const firstDay = new Date(year, month - 1, 1, 12, 0, 0);
   const daysInMonth = new Date(year, month, 0).getDate();
-  const startOffset = (firstDay.getDay() + 6) % 7; // 월=0 .. 일=6
+  const startOffset = firstDay.getDay(); // 0=일 .. 6=토
 
   const cells: CalendarCell[] = [];
   const totalSlots = Math.ceil((startOffset + daysInMonth) / 7) * 7;
@@ -193,8 +193,14 @@ export function makeSafeDeletedAt(createdAt: string): string {
 export function normalizeDiaryRow(raw: Record<string, unknown>): DiaryItem {
   return {
     ...(raw as unknown as DiaryItem),
-    diary_year: Number(raw.diary_year) || Number(String(raw.diary_date || '').slice(0, 4)) || 2026,
-    diary_month: Number(raw.diary_month) || Number(String(raw.diary_date || '').slice(5, 7)) || 1,
+    diary_year:
+      Number(raw.diary_year) ||
+      Number(String(raw.diary_date || '').slice(0, 4)) ||
+      2026,
+    diary_month:
+      Number(raw.diary_month) ||
+      Number(String(raw.diary_date || '').slice(5, 7)) ||
+      1,
     mood_score:
       raw.mood_score !== null && raw.mood_score !== undefined
         ? Number(raw.mood_score)

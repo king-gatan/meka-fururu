@@ -16,8 +16,6 @@ import {
   Compass,
   Tag,
   Images,
-  ShieldOff,
-  ShieldCheck,
   Loader2,
   AlertCircle,
   ExternalLink,
@@ -33,7 +31,7 @@ import {
   DIARY_WEATHERS,
   MOOD_META,
   WEATHER_ICON_TEXT,
-  buildMondayCalendarGrid,
+  buildSundayCalendarGrid,
   formatKoreanFullDate,
   formatKstDateTime,
   normalizeDiaryRow,
@@ -147,9 +145,9 @@ export default function DiaryPage() {
     };
   }, [diaries, activeDiary]);
 
-  // 달력 그리드 (월~일)
+  // 달력 그리드 (일~토)
   const calendarCells = useMemo(
-    () => buildMondayCalendarGrid(viewYear, viewMonth),
+    () => buildSundayCalendarGrid(viewYear, viewMonth),
     [viewYear, viewMonth]
   );
 
@@ -306,7 +304,7 @@ export default function DiaryPage() {
             />
 
             {/* =====================================================
-             * 좌측 페이지: 월간 달력(월~일) / 전체 검색 아카이브
+             * 좌측 페이지: 월간 달력(일~토) / 전체 검색 아카이브
              * ===================================================== */}
             <aside className="lg:col-span-5 bg-[#f8f3e8] border-b lg:border-b-0 lg:border-r border-[#dfd2bc] p-5 sm:p-6 flex flex-col justify-between gap-5">
               <div className="space-y-4">
@@ -352,7 +350,7 @@ export default function DiaryPage() {
                   </div>
                 </div>
 
-                {/* -------- MODE 1: 월간 달력 (월~일) -------- */}
+                {/* -------- MODE 1: 월간 달력 (일~토) -------- */}
                 {leftMode === 'calendar' ? (
                   <div className="space-y-4">
                     {/* 연/월 이동 헤더 */}
@@ -393,16 +391,16 @@ export default function DiaryPage() {
                       </button>
                     </div>
 
-                    {/* 요일 헤더 (월~일) */}
+                    {/* 요일 헤더 (일~토) */}
                     <div className="grid grid-cols-7 text-center text-[11px] font-extrabold pb-1 border-b border-[#e3d7c3]">
-                      {['월', '화', '수', '목', '금', '토', '일'].map(
+                      {['일', '월', '화', '수', '목', '금', '토'].map(
                         (dayLbl, i) => (
                           <div
                             key={dayLbl}
                             className={
-                              i === 6
+                              i === 0
                                 ? 'text-rose-600'
-                                : i === 5
+                                : i === 6
                                 ? 'text-sky-700'
                                 : 'text-[#7c6a57]'
                             }
@@ -428,9 +426,9 @@ export default function DiaryPage() {
 
                         const textColor = !cell.inCurrentMonth
                           ? 'text-[#c2b5a2]'
-                          : cell.dayOfWeekIdx === 6
+                          : cell.dayOfWeekIdx === 0
                           ? 'text-rose-600'
-                          : cell.dayOfWeekIdx === 5
+                          : cell.dayOfWeekIdx === 6
                           ? 'text-sky-700'
                           : 'text-[#2c241d]';
 
@@ -673,7 +671,7 @@ export default function DiaryPage() {
               </div>
 
               <div className="pt-2 border-t border-[#e5d9c6] text-[10px] font-mono text-[#9c8b78] flex items-center justify-between">
-                <span>WEEK: MON — SUN</span>
+                <span>WEEK: SUN — SAT</span>
                 <span>TOTAL {diaries.length} ENTRIES</span>
               </div>
             </aside>
@@ -700,7 +698,7 @@ export default function DiaryPage() {
               ) : (
                 <>
                   <div className="space-y-6">
-                    {/* 우측 일기 상단 날짜 · 날씨 · 기분 헤더 */}
+                    {/* 우측 일기 상단 날짜 · 날씨 · 기분 · 세부 감정 헤더 */}
                     <header className="pb-4 border-b-2 border-[#3b2c22]/20 flex flex-wrap items-start justify-between gap-3">
                       <div className="space-y-1.5">
                         <div className="font-mono text-[11px] font-bold text-[#9b7653] tracking-widest">
@@ -717,49 +715,43 @@ export default function DiaryPage() {
                           {selectedDateInfo.fullText}
                         </h2>
 
-                        {activeDiary && (
-                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                            {activeDiary.weather && (
-                              <span className="px-2.5 py-0.5 rounded-full bg-white/90 border border-[#d8cab3] text-xs font-bold text-[#4a3a2d]">
-                                {WEATHER_ICON_TEXT[activeDiary.weather]}{' '}
-                                {activeDiary.weather}
-                              </span>
-                            )}
-                            {activeDiary.mood_score &&
-                              MOOD_META[activeDiary.mood_score] && (
-                                <span
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs font-extrabold ${
-                                    MOOD_META[activeDiary.mood_score].badgeClass
-                                  }`}
-                                >
-                                  <span
-                                    className={`w-2 h-2 rounded-full ${
-                                      MOOD_META[activeDiary.mood_score].dotClass
-                                    }`}
-                                  />
-                                  {MOOD_META[activeDiary.mood_score].label}
+                        {activeDiary &&
+                          (activeDiary.weather ||
+                            (activeDiary.mood_score &&
+                              MOOD_META[activeDiary.mood_score]) ||
+                            activeDiary.emotions.length > 0) && (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                              {activeDiary.weather && (
+                                <span className="px-2.5 py-0.5 rounded-full bg-white/90 border border-[#d8cab3] text-xs font-bold text-[#4a3a2d]">
+                                  {WEATHER_ICON_TEXT[activeDiary.weather]}{' '}
+                                  {activeDiary.weather}
                                 </span>
                               )}
-                            <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${
-                                activeDiary.exclude_from_rag
-                                  ? 'bg-[#f1e9dc] border-[#d4c4ab] text-[#6e5c4a]'
-                                  : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                              }`}
-                              title="AI 챗봇(RAG) 임베딩 포함 여부"
-                            >
-                              {activeDiary.exclude_from_rag ? (
-                                <>
-                                  <ShieldOff className="w-3 h-3" /> RAG 제외
-                                </>
-                              ) : (
-                                <>
-                                  <ShieldCheck className="w-3 h-3" /> RAG 허용
-                                </>
-                              )}
-                            </span>
-                          </div>
-                        )}
+                              {activeDiary.mood_score &&
+                                MOOD_META[activeDiary.mood_score] && (
+                                  <span
+                                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs font-extrabold ${
+                                      MOOD_META[activeDiary.mood_score].badgeClass
+                                    }`}
+                                  >
+                                    <span
+                                      className={`w-2 h-2 rounded-full ${
+                                        MOOD_META[activeDiary.mood_score].dotClass
+                                      }`}
+                                    />
+                                    {MOOD_META[activeDiary.mood_score].label}
+                                  </span>
+                                )}
+                              {activeDiary.emotions.map((emo) => (
+                                <span
+                                  key={emo}
+                                  className={`${diaryFont.className} px-2.5 py-0.5 rounded-full bg-[#f2e8d9] border border-[#dccbb2] text-xs font-bold text-[#5e442f]`}
+                                >
+                                  {emo}
+                                </span>
+                              ))}
+                            </div>
+                          )}
                       </div>
 
                       {activeDiary && (
@@ -776,20 +768,6 @@ export default function DiaryPage() {
                     {/* 일기가 있는 날 vs 빈 일기장 페이지 */}
                     {activeDiary ? (
                       <div className="space-y-6">
-                        {/* 세부 감정 칩 */}
-                        {activeDiary.emotions.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {activeDiary.emotions.map((emo) => (
-                              <span
-                                key={emo}
-                                className={`${diaryFont.className} px-2.5 py-0.5 rounded-full bg-[#f2e8d9] border border-[#dccbb2] text-xs font-bold text-[#5e442f]`}
-                              >
-                                {emo}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-
                         {/* 일기 본문 (Markdown + Gowun_Batang) */}
                         <article className="min-h-[180px] py-1">
                           <DiaryMarkdownView
