@@ -221,7 +221,7 @@ export default function DiaryFormModal({
             </div>
           )}
 
-          {/* 1. 날짜 · 날씨 · 기분 점수 */}
+          {/* 1. 날짜 · 날씨 · 기분 */}
           <div className="bg-[#f5eee1] border border-[#dfd2bc] rounded-xl p-4 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
               <div className="sm:col-span-5">
@@ -263,14 +263,14 @@ export default function DiaryFormModal({
               </div>
             </div>
 
-            {/* 기분 점수 (1~5) */}
+            {/* 오늘의 기분 (숫자 없이 라벨만 표시) */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-xs font-extrabold text-[#5c4836]">
-                  오늘의 기분 점수 (1~5, 다시 클릭해 해제)
+                  오늘의 기분 (다시 클릭해 해제)
                 </label>
                 <span className="text-[11px] font-bold text-[#8b5e3c]">
-                  {moodScore ? `${moodScore}점 · ${MOOD_META[moodScore].label}` : '미선택'}
+                  {moodScore ? MOOD_META[moodScore].label : '미선택'}
                 </span>
               </div>
               <div className="grid grid-cols-5 gap-1.5">
@@ -284,15 +284,15 @@ export default function DiaryFormModal({
                       onClick={() =>
                         setMoodScore((prev) => (prev === score ? null : score))
                       }
-                      className={`py-2 px-1 rounded-xl border text-xs font-extrabold flex flex-col items-center gap-1 transition-all cursor-pointer ${
+                      className={`py-2 px-1 rounded-xl border text-xs font-extrabold flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
                         selected
                           ? `${meta.badgeClass} ring-1 ring-[#3b2c22] border-[#3b2c22]`
                           : 'bg-white border-[#dfd3be] text-[#7a6856] hover:bg-[#faf4ea]'
                       }`}
                     >
                       <span className={`w-2.5 h-2.5 rounded-full ${meta.dotClass}`} />
-                      <span className="text-[10px] leading-none">
-                        {score} · {meta.label}
+                      <span className="text-[10px] leading-tight text-center break-keep">
+                        {meta.label}
                       </span>
                     </button>
                   );

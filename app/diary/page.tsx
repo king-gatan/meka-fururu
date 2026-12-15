@@ -142,7 +142,6 @@ export default function DiaryPage() {
     const idx = diaries.findIndex((d) => d.id === activeDiary.id);
     if (idx < 0) return { prevWrittenDiary: null, nextWrittenDiary: null };
     return {
-      // diaries[idx + 1]이 과거 일기, diaries[idx - 1]이 더 최근 일기
       prevWrittenDiary: diaries[idx + 1] || null,
       nextWrittenDiary: diaries[idx - 1] || null,
     };
@@ -160,6 +159,15 @@ export default function DiaryPage() {
     () => monthlyStats.find((s) => s.year_month === currentYearMonth) || null,
     [monthlyStats, currentYearMonth]
   );
+
+  const avgMoodMeta = useMemo(() => {
+    if (!currentMonthStat?.avg_mood_score) return null;
+    const rounded = Math.min(
+      5,
+      Math.max(1, Math.round(currentMonthStat.avg_mood_score))
+    );
+    return MOOD_META[rounded] || null;
+  }, [currentMonthStat]);
 
   // 아카이브/검색 필터 결과
   const filteredArchive = useMemo(() => {
@@ -471,8 +479,8 @@ export default function DiaryPage() {
                       })}
                     </div>
 
-                    {/* 기분 색상 점 범례 */}
-                    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-1 text-[10px] font-bold text-[#7c6a57]">
+                    {/* 기분 색상 점 범례 (숫자 없이 라벨로 표시) */}
+                    <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 pt-1 text-[10px] font-bold text-[#7c6a57]">
                       {[1, 2, 3, 4, 5].map((score) => (
                         <span
                           key={score}
@@ -481,7 +489,7 @@ export default function DiaryPage() {
                           <span
                             className={`w-2 h-2 rounded-full ${MOOD_META[score].dotClass}`}
                           />
-                          {score}점
+                          {MOOD_META[score].label}
                         </span>
                       ))}
                     </div>
@@ -498,12 +506,21 @@ export default function DiaryPage() {
                       <div className="grid grid-cols-3 gap-2 text-center">
                         <div className="bg-[#f8f3e8] rounded-lg py-2 px-1">
                           <div className="text-[10px] font-bold text-[#8a7765]">
-                            평균 기분
+                            이달의 기분
                           </div>
-                          <div className="font-mono text-sm font-black text-[#3b2c22] mt-0.5">
-                            {currentMonthStat?.avg_mood_score
-                              ? `${currentMonthStat.avg_mood_score} / 5`
-                              : '-'}
+                          <div className="text-xs font-extrabold text-[#3b2c22] mt-1 flex items-center justify-center gap-1">
+                            {avgMoodMeta ? (
+                              <>
+                                <span
+                                  className={`w-2 h-2 rounded-full shrink-0 ${avgMoodMeta.dotClass}`}
+                                />
+                                <span className="truncate">
+                                  {avgMoodMeta.label}
+                                </span>
+                              </>
+                            ) : (
+                              '-'
+                            )}
                           </div>
                         </div>
                         <div className="bg-[#f8f3e8] rounded-lg py-2 px-1">
@@ -568,7 +585,7 @@ export default function DiaryPage() {
                         <option value="ALL">기분: 전체</option>
                         {[5, 4, 3, 2, 1].map((s) => (
                           <option key={s} value={s}>
-                            {s}점 ({MOOD_META[s].label})
+                            {MOOD_META[s].label}
                           </option>
                         ))}
                       </select>
@@ -632,7 +649,7 @@ export default function DiaryPage() {
                                   {moodMeta && (
                                     <span
                                       className={`w-2 h-2 rounded-full ${moodMeta.dotClass}`}
-                                      title={`기분 ${item.mood_score}점`}
+                                      title={moodMeta.label}
                                     />
                                   )}
                                 </div>
@@ -720,7 +737,6 @@ export default function DiaryPage() {
                                       MOOD_META[activeDiary.mood_score].dotClass
                                     }`}
                                   />
-                                  기분 {activeDiary.mood_score}/5 ·{' '}
                                   {MOOD_META[activeDiary.mood_score].label}
                                 </span>
                               )}
