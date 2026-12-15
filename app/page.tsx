@@ -22,7 +22,7 @@ const MENU_ITEMS = [
   { href: '/ledger', label: '가계부', icon: Wallet, color: 'text-emerald-600', ready: true },
   { href: '/planner', label: '플래너', icon: CalendarClock, color: 'text-blue-600', ready: true },
   { href: '/memo', label: '메모', icon: StickyNote, color: 'text-amber-500', ready: true },
-  { href: '/diary', label: '일기', icon: BookHeart, color: 'text-rose-500', ready: false },
+  { href: '/diary', label: '일기', icon: BookHeart, color: 'text-rose-500', ready: true },
   { href: '/bugs', label: '버그 리스트', icon: Bug, color: 'text-red-600', ready: true },
   { href: '/projects', label: '프로젝트', icon: FolderKanban, color: 'text-indigo-600', ready: true },
   { href: '/mandalart', label: '만다라트', icon: Grid3X3, color: 'text-violet-600', ready: true },
