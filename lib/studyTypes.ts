@@ -100,24 +100,49 @@ export const UNDERSTANDING_LABELS: Record<number, string> = {
   5: '완전 체화',
 };
 
-export const SOURCE_TABLE_REGEX = /^[a-z][a-z0-9_]*$/;
+export const SOURCE_TABLE_REGEX = /^[a-z][a-z0-9_]*(?![\s\S])/;
 export const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![\s\S])/i;
+
+const IMAGE_EXTENSIONS = [
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.svg',
+  '.bmp',
+  '.avif',
+];
 
 /** 첨부 URL이 이미지 파일인지 판별 */
 export function isImageAttachmentUrl(url: string): boolean {
   const clean = url.split('?')[0].split('#')[0].toLowerCase();
-  return /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/.test(clean);
+  return IMAGE_EXTENSIONS.some((ext) => clean.endsWith(ext));
 }
 
 /** YYYY-MM-DD 기준 N일 뒤 날짜 계산 (간격 복습 버튼용) */
 export function addDaysToYmd(baseYmd: string, days: number): string {
   const [y, m, d] = baseYmd.split('-').map(Number);
   const dt = new Date(y, (m || 1) - 1, (d || 1) + days, 12, 0, 0);
-  const ny = dt.getFullYear();
+  const ny = String(dt.getFullYear());
   const nm = String(dt.getMonth() + 1).padStart(2, '0');
   const nd = String(dt.getDate()).padStart(2, '0');
-  return `${ny}-${nm}-${nd}`; }  /** ISO TIMESTAMPTZ -> KST 문자열 (YYYY-MM-DD HH:mm) */ export function formatKstDateTime(iso: string \vert{} null): string { if (!iso) return '-'; const d = new Date(iso); if (Number.isNaN(d.getTime())) return '-'; const kst = new Date(d.getTime() + 9 * 60 * 60 * 1000); const y = kst.getUTCFullYear(); const m = String(kst.getUTCMonth() + 1).padStart(2, '0'); const day = String(kst.getUTCDate()).padStart(2, '0'); const hh = String(kst.getUTCHours()).padStart(2, '0'); const mm = String(kst.getUTCMinutes()).padStart(2, '0'); return `${y}-${m}-${day} ${hh}:${mm}`;
+  return [ny, nm, nd].join('-');
+}
+
+/** ISO TIMESTAMPTZ -> KST 문자열 (YYYY-MM-DD HH:mm) */
+export function formatKstDateTime(iso: string | null): string {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '-';
+  const kst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
+  const y = String(kst.getUTCFullYear());
+  const m = String(kst.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(kst.getUTCDate()).padStart(2, '0');
+  const hh = String(kst.getUTCHours()).padStart(2, '0');
+  const mm = String(kst.getUTCMinutes()).padStart(2, '0');
+  return [y, m, day].join('-') + ' ' + [hh, mm].join(':');
 }
 
 /** 안전한 Soft Delete 타임스탬프 (deleted_at >= created_at 보장) */
