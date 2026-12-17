@@ -399,7 +399,7 @@ export default function RecipesPage() {
           </div>
 
           <div className="porcelain-center-plate rounded-full px-8 sm:px-14 py-4 sm:py-5 border-[4px] border-[#ece4d7] ring-1 ring-[#d8cbb9]">
-            <div className="rounded-full border border-dashed border-[#1b4d5c]/35 px-6 sm:px-10 py-2 flex flex-col items-center justify-center">
+            <div className="rounded-full px-6 sm:px-10 py-2 flex flex-col items-center justify-center">
               <span className="font-mono text-[9px] tracking-[0.28em] uppercase font-bold text-[#a25243]">
                 HOME TABLE MENU
               </span>
