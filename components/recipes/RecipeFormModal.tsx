@@ -23,6 +23,8 @@ import {
   RECIPE_GENRES,
   RECIPE_DISH_TYPES,
   getRecipeImageUrl,
+  formatDurationMinutes,
+  makeSafeDeletedAt,
   normalizeRecipeRow,
 } from '@/lib/recipeTypes';
 
@@ -30,6 +32,7 @@ type Props = {
   initialRecipe: RecipeItem | null;
   onClose: () => void;
   onSaved: (saved: RecipeItem, message: string, imageUpdated: boolean) => void;
+  onDeleted: (deletedId: string, message: string) => void;
 };
 
 type IngredientDraft = {
@@ -79,6 +82,7 @@ export default function RecipeFormModal({
   initialRecipe,
   onClose,
   onSaved,
+  onDeleted,
 }: Props) {
   const isEdit = Boolean(initialRecipe);
 
@@ -124,7 +128,9 @@ export default function RecipeFormModal({
         .map((s) => ({
           instruction: s.instruction || '',
           timer_min:
-            s.timer_min !== undefined && s.timer_min !== null ? String(s.timer_min) : '',
+            s.timer_min !== undefined && s.timer_min !== null
+              ? String(s.timer_min)
+              : '',
         }));
     }
     return [{ ...EMPTY_STEP }];
@@ -138,6 +144,7 @@ export default function RecipeFormModal({
   const [previewError, setPreviewError] = useState(false);
 
   const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
@@ -183,6 +190,30 @@ export default function RecipeFormModal({
       [copy[idx], copy[nextIdx]] = [copy[nextIdx], copy[idx]];
       return copy;
     });
+  };
+
+  const handleDelete = async () => {
+    if (!initialRecipe) return;
+    if (!window.confirm(`"${initialRecipe.name}" 레시피를 정말 삭제할까요?`)) {
+      return;
+    }
+
+    setIsDeleting(true);
+    setErrorMsg('');
+
+    const { error } = await supabase
+      .from('recipe')
+      .update({ deleted_at: makeSafeDeletedAt(initialRecipe.created_at) })
+      .eq('id', initialRecipe.id);
+
+    setIsDeleting(false);
+
+    if (error) {
+      setErrorMsg(`레시피 삭제 실패: ${error.message}`);
+      return;
+    }
+
+    onDeleted(initialRecipe.id, `"${initialRecipe.name}" 레시피가 삭제되었습니다.`);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -314,6 +345,12 @@ export default function RecipeFormModal({
     );
   };
 
+  const cookTimeNumber = parseInt(cookTimeMin, 10);
+  const cookTimePreview =
+    !Number.isNaN(cookTimeNumber) && cookTimeNumber >= 60
+      ? formatDurationMinutes(cookTimeNumber)
+      : '';
+
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-5">
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
@@ -378,7 +415,9 @@ export default function RecipeFormModal({
               </label>
               <select
                 value={dishType}
-                onChange={(e) => setDishType(e.target.value as RecipeDishType | '')}
+                onChange={(e) =>
+                  setDishType(e.target.value as RecipeDishType | '')
+                }
                 className="w-full border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-bold bg-white"
               >
                 <option value="">미지정</option>
@@ -391,15 +430,22 @@ export default function RecipeFormModal({
             </div>
 
             <div className="sm:col-span-3">
-              <label className="block text-xs font-extrabold text-slate-600 mb-1">
-                조리 시간 (분)
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-extrabold text-slate-600">
+                  조리 시간 (분)
+                </label>
+                {cookTimePreview && (
+                  <span className="text-[10px] font-extrabold text-[#1b4d5c]">
+                    → {cookTimePreview}
+                  </span>
+                )}
+              </div>
               <input
                 type="number"
                 min={1}
                 value={cookTimeMin}
                 onChange={(e) => setCookTimeMin(e.target.value)}
-                placeholder="예: 20"
+                placeholder="예: 20, 360"
                 className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold"
               />
             </div>
@@ -452,7 +498,9 @@ export default function RecipeFormModal({
                   <button
                     key={lv}
                     type="button"
-                    onClick={() => setDifficulty((prev) => (prev === lv ? null : lv))}
+                    onClick={() =>
+                      setDifficulty((prev) => (prev === lv ? null : lv))
+                    }
                     className={`flex-1 py-1.5 rounded-lg text-xs font-extrabold border cursor-pointer transition-colors ${
                       difficulty !== null && lv <= difficulty
                         ? 'bg-[#f4bc8c] border-[#df9b62] text-slate-900'
@@ -478,7 +526,9 @@ export default function RecipeFormModal({
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <span className="text-[10px] font-bold text-slate-400">JPG</span>
+                  <span className="text-[10px] font-bold text-slate-400">
+                    JPG
+                  </span>
                 )}
               </div>
               <div className="min-w-0">
@@ -520,7 +570,11 @@ export default function RecipeFormModal({
                     : 'bg-white border-slate-300 text-slate-500 hover:bg-slate-100'
                 }`}
               >
-                <Star className={`w-3.5 h-3.5 ${isFavorite ? 'fill-amber-400 text-amber-500' : ''}`} />
+                <Star
+                  className={`w-3.5 h-3.5 ${
+                    isFavorite ? 'fill-amber-400 text-amber-500' : ''
+                  }`}
+                />
                 즐겨찾기
               </button>
             </div>
@@ -563,7 +617,9 @@ export default function RecipeFormModal({
               </label>
               <button
                 type="button"
-                onClick={() => setIngredients((prev) => [...prev, { ...EMPTY_INGREDIENT }])}
+                onClick={() =>
+                  setIngredients((prev) => [...prev, { ...EMPTY_INGREDIENT }])
+                }
                 className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-extrabold rounded-lg bg-[#1b4d5c]/10 hover:bg-[#1b4d5c]/20 text-[#1b4d5c] cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" /> 재료 추가
@@ -592,7 +648,9 @@ export default function RecipeFormModal({
                   <input
                     type="text"
                     value={row.amount}
-                    onChange={(e) => updateIngredient(idx, 'amount', e.target.value)}
+                    onChange={(e) =>
+                      updateIngredient(idx, 'amount', e.target.value)
+                    }
                     placeholder="양 (예: 150, 1/2)"
                     className="col-span-2 border border-slate-300 bg-white rounded-md px-2 py-1.5 text-xs"
                   />
@@ -607,7 +665,9 @@ export default function RecipeFormModal({
                   <input
                     type="text"
                     value={row.group}
-                    onChange={(e) => updateIngredient(idx, 'group', e.target.value)}
+                    onChange={(e) =>
+                      updateIngredient(idx, 'group', e.target.value)
+                    }
                     placeholder="구분 (양념)"
                     className="col-span-1 border border-slate-300 bg-white rounded-md px-1.5 py-1.5 text-[11px]"
                   />
@@ -625,7 +685,9 @@ export default function RecipeFormModal({
                     <input
                       type="checkbox"
                       checked={row.optional}
-                      onChange={(e) => updateIngredient(idx, 'optional', e.target.checked)}
+                      onChange={(e) =>
+                        updateIngredient(idx, 'optional', e.target.checked)
+                      }
                       className="accent-[#1b4d5c]"
                     />
                     선택
@@ -634,7 +696,9 @@ export default function RecipeFormModal({
                     type="button"
                     onClick={() =>
                       setIngredients((prev) =>
-                        prev.length > 1 ? prev.filter((_, i) => i !== idx) : [{ ...EMPTY_INGREDIENT }]
+                        prev.length > 1
+                          ? prev.filter((_, i) => i !== idx)
+                          : [{ ...EMPTY_INGREDIENT }]
                       )
                     }
                     className="col-span-1 flex justify-center p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
@@ -674,7 +738,9 @@ export default function RecipeFormModal({
                   <input
                     type="text"
                     value={row.instruction}
-                    onChange={(e) => updateStep(idx, 'instruction', e.target.value)}
+                    onChange={(e) =>
+                      updateStep(idx, 'instruction', e.target.value)
+                    }
                     placeholder="조리 설명을 입력하세요"
                     className="flex-1 min-w-0 border border-slate-300 bg-white rounded-md px-2.5 py-1.5 text-xs"
                   />
@@ -710,7 +776,9 @@ export default function RecipeFormModal({
                       type="button"
                       onClick={() =>
                         setSteps((prev) =>
-                          prev.length > 1 ? prev.filter((_, i) => i !== idx) : [{ ...EMPTY_STEP }]
+                          prev.length > 1
+                            ? prev.filter((_, i) => i !== idx)
+                            : [{ ...EMPTY_STEP }]
                         )
                       }
                       className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
@@ -733,32 +801,54 @@ export default function RecipeFormModal({
               rows={3}
               value={memosText}
               onChange={(e) => setMemosText(e.target.value)}
-              placeholder={'고기와 채소 따로 볶아야 식감이 좋다.\n강불 조리시간은 짧게 하기(양념이 탈 수 있음)'}
+              placeholder={
+                '고기와 채소 따로 볶아야 식감이 좋다.\n강불 조리시간은 짧게 하기(양념이 탈 수 있음)'
+              }
               className="w-full border border-slate-300 rounded-xl p-3 text-xs leading-relaxed focus:border-[#1b4d5c] outline-none resize-y"
             />
           </div>
 
-          {/* 하단 버튼 */}
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer"
-            >
-              취소
-            </button>
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-extrabold text-white bg-[#1b4d5c] hover:bg-[#133844] rounded-xl cursor-pointer disabled:opacity-50 shadow-sm"
-            >
-              {isSaving ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Save className="w-3.5 h-3.5" />
+          {/* 하단 버튼 (좌측: 편집 시 레시피 삭제 / 우측: 취소 · 저장) */}
+          <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+            <div>
+              {isEdit && (
+                <button
+                  type="button"
+                  disabled={isDeleting || isSaving}
+                  onClick={handleDelete}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-extrabold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl cursor-pointer disabled:opacity-50 transition-colors"
+                >
+                  {isDeleting ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-3.5 h-3.5" />
+                  )}
+                  레시피 삭제
+                </button>
               )}
-              {isEdit ? '레시피 수정 저장' : '레시피 등록'}
-            </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer"
+              >
+                취소
+              </button>
+              <button
+                type="submit"
+                disabled={isSaving || isDeleting}
+                className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-extrabold text-white bg-[#1b4d5c] hover:bg-[#133844] rounded-xl cursor-pointer disabled:opacity-50 shadow-sm"
+              >
+                {isSaving ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Save className="w-3.5 h-3.5" />
+                )}
+                {isEdit ? '레시피 수정 저장' : '레시피 등록'}
+              </button>
+            </div>
           </div>
         </form>
       </div>

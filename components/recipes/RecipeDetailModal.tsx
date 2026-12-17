@@ -15,6 +15,8 @@ import {
   type RecipeItem,
   getRecipeImageUrl,
   formatServings,
+  formatCookTime,
+  formatDurationMinutes,
   formatIngredientQuantity,
 } from '@/lib/recipeTypes';
 
@@ -59,7 +61,9 @@ export default function RecipeDetailModal({
   }, [disableEscape, onClose]);
 
   const imgSrc = getRecipeImageUrl(recipe.id, imageVersion);
-  const sortedSteps = [...recipe.steps].sort((a, b) => (a.step || 0) - (b.step || 0));
+  const sortedSteps = [...recipe.steps].sort(
+    (a, b) => (a.step || 0) - (b.step || 0)
+  );
 
   // 노트 테이블 느낌을 위해 최소 10줄 유지
   const emptyRowCount = Math.max(0, 10 - recipe.ingredients.length);
@@ -118,7 +122,9 @@ export default function RecipeDetailModal({
               }`}
               title={recipe.is_favorite ? '즐겨찾기 해제' : '즐겨찾기 추가'}
             >
-              <Star className={`w-4 h-4 ${recipe.is_favorite ? 'fill-amber-400' : ''}`} />
+              <Star
+                className={`w-4 h-4 ${recipe.is_favorite ? 'fill-amber-400' : ''}`}
+              />
             </button>
 
             <button
@@ -170,8 +176,10 @@ export default function RecipeDetailModal({
                   <span className="w-20 text-xs font-bold text-slate-500 shrink-0">
                     Time :
                   </span>
-                  <span className={`${recipeHandwriting.className} text-xl text-slate-800`}>
-                    {recipe.cook_time_min ? `약 ${recipe.cook_time_min}분` : '시간 미정'}
+                  <span
+                    className={`${recipeHandwriting.className} text-xl text-slate-800`}
+                  >
+                    {formatCookTime(recipe.cook_time_min)}
                   </span>
                 </div>
 
@@ -179,7 +187,9 @@ export default function RecipeDetailModal({
                   <span className="w-20 text-xs font-bold text-slate-500 shrink-0">
                     Servings :
                   </span>
-                  <span className={`${recipeHandwriting.className} text-xl text-slate-800`}>
+                  <span
+                    className={`${recipeHandwriting.className} text-xl text-slate-800`}
+                  >
                     {formatServings(recipe.servings)}
                   </span>
                 </div>
@@ -193,7 +203,8 @@ export default function RecipeDetailModal({
                   </div>
                   <div className="grid grid-cols-5 border border-slate-400/80 rounded-sm overflow-hidden bg-white/80 h-7">
                     {[1, 2, 3, 4, 5].map((lv) => {
-                      const filled = recipe.rating !== null && lv <= recipe.rating;
+                      const filled =
+                        recipe.rating !== null && lv <= recipe.rating;
                       return (
                         <div
                           key={lv}
@@ -208,11 +219,13 @@ export default function RecipeDetailModal({
 
                 <div>
                   <div className="text-center text-xs font-bold text-slate-500 mb-1.5">
-                    Difficulty {recipe.difficulty ? `(${recipe.difficulty}/5)` : '(미정)'}
+                    Difficulty{' '}
+                    {recipe.difficulty ? `(${recipe.difficulty}/5)` : '(미정)'}
                   </div>
                   <div className="grid grid-cols-5 border border-slate-400/80 rounded-sm overflow-hidden bg-white/80 h-7">
                     {[1, 2, 3, 4, 5].map((lv) => {
-                      const filled = recipe.difficulty !== null && lv <= recipe.difficulty;
+                      const filled =
+                        recipe.difficulty !== null && lv <= recipe.difficulty;
                       return (
                         <div
                           key={lv}
@@ -249,7 +262,9 @@ export default function RecipeDetailModal({
                         )}
                         <span>{ing.name}</span>
                         {ing.note && (
-                          <span className="text-[16px] text-slate-500">({ing.note})</span>
+                          <span className="text-[16px] text-slate-500">
+                            ({ing.note})
+                          </span>
                         )}
                         {ing.optional && (
                           <span className="font-sans text-[10px] font-bold text-amber-700 bg-amber-50 px-1 rounded">
@@ -330,7 +345,9 @@ export default function RecipeDetailModal({
                 ) : (
                   <div className="flex flex-col items-center justify-center text-slate-400 gap-2 p-6 text-center">
                     <ImageOff className="w-9 h-9 opacity-50" />
-                    <span className="text-xs font-bold">등록된 요리 사진이 없습니다</span>
+                    <span className="text-xs font-bold">
+                      등록된 요리 사진이 없습니다
+                    </span>
                     <span className="text-[11px] font-mono opacity-75">
                       meka-fururu/recipe/{recipe.id}.jpg
                     </span>
@@ -362,7 +379,8 @@ export default function RecipeDetailModal({
                           <span>{s.instruction}</span>
                           {s.timer_min && (
                             <span className="font-sans inline-flex items-center gap-0.5 ml-2 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[11px] font-extrabold align-middle">
-                              <Clock className="w-3 h-3" /> {s.timer_min}분
+                              <Clock className="w-3 h-3" />{' '}
+                              {formatDurationMinutes(s.timer_min)}
                             </span>
                           )}
                         </div>
