@@ -26,13 +26,9 @@ import MovieDetailModal from '@/components/movies/MovieDetailModal';
 import MovieFormModal from '@/components/movies/MovieFormModal';
 import {
   type MovieItem,
-  type MovieGenre,
   type MovieStatus,
-  type MovieViewingChannel,
-  MOVIE_GENRES,
   MOVIE_STATUSES,
   MOVIE_STATUS_META,
-  MOVIE_VIEWING_CHANNELS,
   AGE_RATING_META,
   formatRuntimeMinutes,
   normalizeMovieRow,
@@ -51,10 +47,6 @@ export default function MoviesPage() {
   // 뷰 전환 & 필터 · 정렬 · 검색
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [statusFilter, setStatusFilter] = useState<MovieStatus | 'ALL'>('ALL');
-  const [genreFilter, setGenreFilter] = useState<MovieGenre | 'ALL'>('ALL');
-  const [channelFilter, setChannelFilter] = useState<
-    MovieViewingChannel | 'ALL'
-  >('ALL');
   const [favoriteOnly, setFavoriteOnly] = useState(false);
   const [ownedOnly, setOwnedOnly] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>('watched');
@@ -196,18 +188,12 @@ export default function MoviesPage() {
     };
   }, [movies]);
 
-  // 필터링 & 정렬
+  // 필터링 & 정렬 (장르 · 관람 경로 포함 통합 검색)
   const filteredMovies = useMemo(() => {
     const q = searchInput.trim().toLowerCase();
 
     const matched = movies.filter((m) => {
       if (statusFilter !== 'ALL' && m.status !== statusFilter) return false;
-      if (genreFilter !== 'ALL' && !m.genres.includes(genreFilter)) {
-        return false;
-      }
-      if (channelFilter !== 'ALL' && m.viewing_channel !== channelFilter) {
-        return false;
-      }
       if (favoriteOnly && !m.is_favorite) return false;
       if (ownedOnly && !m.is_owned) return false;
       if (!q) return true;
@@ -216,6 +202,8 @@ export default function MoviesPage() {
         m.title,
         m.original_title || '',
         m.series_name || '',
+        m.viewing_channel || '',
+        m.age_rating || '',
         m.importer || '',
         m.distributor || '',
         m.comment || '',
@@ -252,16 +240,7 @@ export default function MoviesPage() {
       if (wb !== wa) return wb.localeCompare(wa);
       return b.created_at.localeCompare(a.created_at);
     });
-  }, [
-    movies,
-    statusFilter,
-    genreFilter,
-    channelFilter,
-    favoriteOnly,
-    ownedOnly,
-    sortMode,
-    searchInput,
-  ]);
+  }, [movies, statusFilter, favoriteOnly, ownedOnly, sortMode, searchInput]);
 
   const activeDetailMovie = useMemo(
     () => movies.find((m) => m.id === detailMovieId) || null,
@@ -274,16 +253,12 @@ export default function MoviesPage() {
 
   const hasActiveFilter =
     statusFilter !== 'ALL' ||
-    genreFilter !== 'ALL' ||
-    channelFilter !== 'ALL' ||
     favoriteOnly ||
     ownedOnly ||
     searchInput.trim() !== '';
 
   const resetFilters = () => {
     setStatusFilter('ALL');
-    setGenreFilter('ALL');
-    setChannelFilter('ALL');
     setFavoriteOnly(false);
     setOwnedOnly(false);
     setSearchInput('');
@@ -480,129 +455,95 @@ export default function MoviesPage() {
             </header>
 
             {/* 필터 & 검색 컨트롤 바 */}
-            <div className="space-y-3">
-              {/* 관람 상태(한글) + 인생작/소장 칩 */}
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              {/* 관람 상태(한글) + 소장 칩 */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('ALL')}
+                  className={`px-3 py-1 rounded-full text-xs font-extrabold border cursor-pointer transition-colors ${
+                    statusFilter === 'ALL'
+                      ? 'bg-amber-400 text-zinc-950 border-amber-300'
+                      : 'bg-[#1f1b17] text-zinc-300 border-white/10 hover:border-amber-400/40'
+                  }`}
+                >
+                  전체 상태
+                </button>
+
+                {MOVIE_STATUSES.map((st) => {
+                  const meta = MOVIE_STATUS_META[st];
+                  const active = statusFilter === st;
+                  return (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setStatusFilter(st)}
+                      className={`px-3 py-1 rounded-full text-xs font-extrabold border cursor-pointer transition-colors ${
+                        active
+                          ? `${meta.badgeClass} ring-1 ring-amber-300`
+                          : 'bg-[#1f1b17] text-zinc-300 border-white/10 hover:border-amber-400/40'
+                      }`}
+                    >
+                      {meta.label}
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => setOwnedOnly((prev) => !prev)}
+                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-extrabold border cursor-pointer transition-colors ${
+                    ownedOnly
+                      ? 'bg-amber-400/20 border-amber-400 text-amber-300'
+                      : 'bg-[#1f1b17] text-zinc-400 border-white/10 hover:text-amber-200'
+                  }`}
+                >
+                  <HardDrive className="w-3 h-3" /> 소장만
+                </button>
+
+                {hasActiveFilter && (
                   <button
                     type="button"
-                    onClick={() => setStatusFilter('ALL')}
-                    className={`px-3 py-1 rounded-full text-xs font-extrabold border cursor-pointer transition-colors ${
-                      statusFilter === 'ALL'
-                        ? 'bg-amber-400 text-zinc-950 border-amber-300'
-                        : 'bg-[#1f1b17] text-zinc-300 border-white/10 hover:border-amber-400/40'
-                    }`}
+                    onClick={resetFilters}
+                    className="text-xs font-bold text-amber-300/80 hover:text-amber-200 underline cursor-pointer ml-1"
                   >
-                    전체 상태
+                    초기화
                   </button>
+                )}
+              </div>
 
-                  {MOVIE_STATUSES.map((st) => {
-                    const meta = MOVIE_STATUS_META[st];
-                    const active = statusFilter === st;
-                    return (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() => setStatusFilter(st)}
-                        className={`px-3 py-1 rounded-full text-xs font-extrabold border cursor-pointer transition-colors ${
-                          active
-                            ? `${meta.badgeClass} ring-1 ring-amber-300`
-                            : 'bg-[#1f1b17] text-zinc-300 border-white/10 hover:border-amber-400/40'
-                        }`}
-                      >
-                        {meta.label}
-                      </button>
-                    );
-                  })}
+              {/* 정렬 · 통합 검색 (장르 · 관람 경로 포함) */}
+              <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                <select
+                  value={sortMode}
+                  onChange={(e) => setSortMode(e.target.value as SortMode)}
+                  className="px-2.5 py-1.5 rounded-lg bg-[#110f0d] border border-amber-500/25 text-xs font-bold text-[#fff7e8] cursor-pointer"
+                >
+                  <option value="watched">최근 관람순</option>
+                  <option value="release">최신 개봉순</option>
+                  <option value="rating">평점 높은순</option>
+                  <option value="watch_count">관람 횟수순</option>
+                  <option value="title">제목 가나다순</option>
+                </select>
 
-                  <button
-                    type="button"
-                    onClick={() => setOwnedOnly((prev) => !prev)}
-                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-extrabold border cursor-pointer transition-colors ${
-                      ownedOnly
-                        ? 'bg-amber-400/20 border-amber-400 text-amber-300'
-                        : 'bg-[#1f1b17] text-zinc-400 border-white/10 hover:text-amber-200'
-                    }`}
-                  >
-                    <HardDrive className="w-3 h-3" /> 소장만
-                  </button>
-
-                  {hasActiveFilter && (
+                <div className="relative flex-1 sm:flex-none sm:w-72">
+                  <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    placeholder="제목, 장르, 관람경로, 감독, 배우, 제작사, 태그..."
+                    className="w-full bg-[#110f0d] border border-amber-500/25 focus:border-amber-400 rounded-lg pl-8 pr-7 py-1.5 text-xs font-semibold text-[#fff7e8] outline-none placeholder:text-zinc-500"
+                  />
+                  {searchInput && (
                     <button
                       type="button"
-                      onClick={resetFilters}
-                      className="text-xs font-bold text-amber-300/80 hover:text-amber-200 underline cursor-pointer ml-1"
+                      onClick={() => setSearchInput('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white cursor-pointer"
                     >
-                      초기화
+                      <X className="w-3.5 h-3.5" />
                     </button>
                   )}
-                </div>
-
-                {/* 장르 · 관람경로 · 정렬 · 통합 검색 */}
-                <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-                  <select
-                    value={genreFilter}
-                    onChange={(e) =>
-                      setGenreFilter(e.target.value as MovieGenre | 'ALL')
-                    }
-                    className="px-2.5 py-1.5 rounded-lg bg-[#110f0d] border border-amber-500/25 text-xs font-bold text-[#fff7e8] cursor-pointer"
-                  >
-                    <option value="ALL">장르: 전체</option>
-                    {MOVIE_GENRES.map((g) => (
-                      <option key={g} value={g}>
-                        {g}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={channelFilter}
-                    onChange={(e) =>
-                      setChannelFilter(
-                        e.target.value as MovieViewingChannel | 'ALL'
-                      )
-                    }
-                    className="px-2.5 py-1.5 rounded-lg bg-[#110f0d] border border-amber-500/25 text-xs font-bold text-[#fff7e8] cursor-pointer"
-                  >
-                    <option value="ALL">경로: 전체</option>
-                    {MOVIE_VIEWING_CHANNELS.map((ch) => (
-                      <option key={ch} value={ch}>
-                        {ch}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={sortMode}
-                    onChange={(e) => setSortMode(e.target.value as SortMode)}
-                    className="px-2.5 py-1.5 rounded-lg bg-[#110f0d] border border-amber-500/25 text-xs font-bold text-[#fff7e8] cursor-pointer"
-                  >
-                    <option value="watched">최근 관람순</option>
-                    <option value="release">최신 개봉순</option>
-                    <option value="rating">평점 높은순</option>
-                    <option value="watch_count">관람 횟수순</option>
-                    <option value="title">제목 가나다순</option>
-                  </select>
-
-                  <div className="relative flex-1 sm:flex-none sm:w-60">
-                    <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={searchInput}
-                      onChange={(e) => setSearchInput(e.target.value)}
-                      placeholder="제목, 원제, 감독, 배우, 시리즈, 태그..."
-                      className="w-full bg-[#110f0d] border border-amber-500/25 focus:border-amber-400 rounded-lg pl-8 pr-7 py-1.5 text-xs font-semibold text-[#fff7e8] outline-none placeholder:text-zinc-500"
-                    />
-                    {searchInput && (
-                      <button
-                        type="button"
-                        onClick={() => setSearchInput('')}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
                 </div>
               </div>
             </div>

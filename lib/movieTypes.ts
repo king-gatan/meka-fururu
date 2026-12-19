@@ -1,27 +1,3 @@
-export const MOVIE_GENRES = [
-  '액션',
-  '모험',
-  '애니메이션',
-  '코미디',
-  '범죄',
-  '다큐멘터리',
-  '드라마',
-  '가족',
-  '판타지',
-  '역사',
-  '공포',
-  '음악',
-  '미스터리',
-  '로맨스',
-  'SF',
-  '스릴러',
-  '전쟁',
-  '서부',
-  '느와르',
-  '스포츠',
-  '기타',
-] as const;
-
 export const MOVIE_AGE_RATINGS = [
   '전체관람가',
   '12세이상관람가',
@@ -42,7 +18,6 @@ export const MOVIE_VIEWING_CHANNELS = [
   '기내·기타',
 ] as const;
 
-export type MovieGenre = (typeof MOVIE_GENRES)[number];
 export type MovieAgeRating = (typeof MOVIE_AGE_RATINGS)[number];
 export type MovieStatus = (typeof MOVIE_STATUSES)[number];
 export type MovieViewingChannel = (typeof MOVIE_VIEWING_CHANNELS)[number];
@@ -53,7 +28,7 @@ export type MovieItem = {
   title: string;
   original_title: string | null;
   series_name: string | null;
-  genres: MovieGenre[];
+  genres: string[];
   countries: string[];
   directors: string[];
   cast_members: string[];
@@ -181,7 +156,7 @@ export function makeSafeDeletedAt(createdAt: string): string {
 export function normalizeMovieRow(raw: Record<string, unknown>): MovieItem {
   return {
     ...(raw as unknown as MovieItem),
-    genres: Array.isArray(raw.genres) ? (raw.genres as MovieGenre[]) : [],
+    genres: Array.isArray(raw.genres) ? (raw.genres as string[]) : [],
     countries: Array.isArray(raw.countries) ? (raw.countries as string[]) : [],
     directors: Array.isArray(raw.directors) ? (raw.directors as string[]) : [],
     cast_members: Array.isArray(raw.cast_members)
