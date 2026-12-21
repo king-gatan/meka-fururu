@@ -18,6 +18,7 @@ import {
   Clapperboard,
   Salad,
   HeartPulse,
+  Shirt,
 } from 'lucide-react';
 import MechaOwlIcon from '@/components/MechaOwlIcon';
 
@@ -31,7 +32,7 @@ const MENU_ITEMS = [
   { href: '/mandalart', label: '만다라트', icon: Grid3X3, color: 'text-violet-600', ready: true },
   { href: '/recipes', label: '레시피', icon: UtensilsCrossed, color: 'text-orange-500', ready: true },
   { href: '/medical-records', label: '의료 기록', icon: Stethoscope, color: 'text-teal-600', ready: true },
-  { href: '/health', label: '증상/체중 기록', icon: HeartPulse, color: 'text-teal-600', ready: true },
+  { href: '/health', label: '증상 & 체중 기록', icon: HeartPulse, color: 'text-teal-600', ready: true },
   { href: '/books', label: '독서', icon: BookOpen, color: 'text-cyan-600', ready: true },
   { href: '/workout', label: '운동 기록', icon: Dumbbell, color: 'text-sky-600', ready: true },
   { href: '/travel', label: '여행 기록', icon: Plane, color: 'text-blue-500', ready: true },
@@ -40,6 +41,7 @@ const MENU_ITEMS = [
   { href: '/programs', label: '프로그램', icon: Cpu, color: 'text-slate-700', ready: true },
   { href: '/movies', label: '영화', icon: Clapperboard, color: 'text-amber-600', ready: true },
   { href: '/meals', label: '식단', icon: Salad, color: 'text-emerald-600', ready: true },
+  { href: '/fashion', label: '패션', icon: Shirt, color: 'text-amber-700', ready: true },
 ];
 
 export default function HomePage() {

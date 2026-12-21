@@ -387,7 +387,7 @@ export default function HealthPage() {
                     DAILY SYMPTOMS · BODY METRICS
                   </div>
                   <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight mt-0.5">
-                    건강 · 체중 기록
+                    증상 · 체중 기록
                   </h1>
                 </div>
               </div>
