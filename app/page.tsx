@@ -16,6 +16,7 @@ import {
   GraduationCap,
   Cpu,
   Clapperboard,
+  Salad,
 } from 'lucide-react';
 import MechaOwlIcon from '@/components/MechaOwlIcon';
 
@@ -36,6 +37,7 @@ const MENU_ITEMS = [
   { href: '/study', label: '스터디', icon: GraduationCap, color: 'text-purple-600', ready: true },
   { href: '/programs', label: '프로그램', icon: Cpu, color: 'text-slate-700', ready: true },
   { href: '/movies', label: '영화', icon: Clapperboard, color: 'text-amber-600', ready: true },
+  { href: '/meals', label: '식단', icon: Salad, color: 'text-emerald-600', ready: true },
 ];
 
 export default function HomePage() {
