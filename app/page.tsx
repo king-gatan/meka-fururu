@@ -17,6 +17,7 @@ import {
   Cpu,
   Clapperboard,
   Salad,
+  HeartPulse,
 } from 'lucide-react';
 import MechaOwlIcon from '@/components/MechaOwlIcon';
 
@@ -30,6 +31,7 @@ const MENU_ITEMS = [
   { href: '/mandalart', label: '만다라트', icon: Grid3X3, color: 'text-violet-600', ready: true },
   { href: '/recipes', label: '레시피', icon: UtensilsCrossed, color: 'text-orange-500', ready: true },
   { href: '/medical-records', label: '의료 기록', icon: Stethoscope, color: 'text-teal-600', ready: true },
+  { href: '/health', label: '증상/체중 기록', icon: HeartPulse, color: 'text-teal-600', ready: true },
   { href: '/books', label: '독서', icon: BookOpen, color: 'text-cyan-600', ready: true },
   { href: '/workout', label: '운동 기록', icon: Dumbbell, color: 'text-sky-600', ready: true },
   { href: '/travel', label: '여행 기록', icon: Plane, color: 'text-blue-500', ready: true },
