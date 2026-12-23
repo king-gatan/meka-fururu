@@ -10,6 +10,10 @@ import {
   Pencil,
   Loader2,
   AlertCircle,
+  Filter,
+  RotateCcw,
+  Search,
+  X,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import MechaOwlIcon from '@/components/MechaOwlIcon';
@@ -34,6 +38,9 @@ export default function LedgerPage() {
   const [todayStr, setTodayStr] = useState<string>('');
   const [activeTab, setActiveTab] = useState<ActiveTab>('ledger');
   const [txFilter, setTxFilter] = useState<TxFilter>('ALL');
+  const [selectedParentId, setSelectedParentId] = useState<string>('ALL');
+  const [selectedSubId, setSelectedSubId] = useState<string>('ALL');
+  const [searchInput, setSearchInput] = useState<string>('');
 
   const [accounts, setAccounts] = useState<LedgerAccount[]>([]);
   const [categories, setCategories] = useState<LedgerCategory[]>([]);
@@ -196,8 +203,31 @@ export default function LedgerPage() {
     }
   };
 
-  // 전체 / 지출 / 수입 필터 적용
-  const filteredTransactions = useMemo(() => {
+  // 거래 유형 필터 변경 시 호환되지 않는 카테고리 선택 자동 해제
+  const handleTxFilterChange = (nextFilter: TxFilter) => {
+    setTxFilter(nextFilter);
+    if (selectedParentId !== 'ALL' && nextFilter !== 'ALL') {
+      const parentCat = categoryMap.get(selectedParentId);
+      if (parentCat && parentCat.tx_type !== nextFilter) {
+        setSelectedParentId('ALL');
+        setSelectedSubId('ALL');
+      }
+    }
+  };
+
+  const handleParentCategoryChange = (nextParentId: string) => {
+    setSelectedParentId(nextParentId);
+    setSelectedSubId('ALL');
+  };
+
+  const handleResetFilters = () => {
+    setSelectedParentId('ALL');
+    setSelectedSubId('ALL');
+    setSearchInput('');
+  };
+
+  // 1차 필터: 거래 유형(전체 / 지출만 / 수입만)
+  const typeFilteredTransactions = useMemo(() => {
     if (txFilter === 'EXPENSE') {
       return transactions.filter((t) => t.tx_type === 'EXPENSE');
     }
@@ -206,6 +236,97 @@ export default function LedgerPage() {
     }
     return transactions;
   }, [transactions, txFilter]);
+
+  // 현재 기간 + 거래 유형 기준 카테고리별 건수 집계 (드롭다운 표기용)
+  const categoryCounts = useMemo(() => {
+    const parentCount = new Map<string, number>();
+    const subCount = new Map<string, number>();
+    const usedIds = new Set<string>();
+
+    for (const tx of typeFilteredTransactions) {
+      if (!tx.category_id) continue;
+      usedIds.add(tx.category_id);
+      const cat = categoryMap.get(tx.category_id);
+      if (!cat) continue;
+
+      if (cat.parent_id) {
+        usedIds.add(cat.parent_id);
+        parentCount.set(cat.parent_id, (parentCount.get(cat.parent_id) || 0) + 1);
+        subCount.set(cat.id, (subCount.get(cat.id) || 0) + 1);
+      } else {
+        parentCount.set(cat.id, (parentCount.get(cat.id) || 0) + 1);
+      }
+    }
+
+    return { parentCount, subCount, usedIds };
+  }, [typeFilteredTransactions, categoryMap]);
+
+  // 대분류 목록 (지출 / 수입 분리)
+  const { expenseParents, incomeParents } = useMemo(() => {
+    const roots = categories.filter(
+      (c) =>
+        !c.parent_id &&
+        (c.is_active || categoryCounts.usedIds.has(c.id) || c.id === selectedParentId)
+    );
+    return {
+      expenseParents: roots.filter((c) => c.tx_type === 'EXPENSE'),
+      incomeParents: roots.filter((c) => c.tx_type === 'INCOME'),
+    };
+  }, [categories, categoryCounts.usedIds, selectedParentId]);
+
+  // 선택된 대분류에 속한 소분류 목록
+  const subCategories = useMemo(() => {
+    if (selectedParentId === 'ALL') return [];
+    return categories.filter(
+      (c) =>
+        c.parent_id === selectedParentId &&
+        (c.is_active || categoryCounts.usedIds.has(c.id) || c.id === selectedSubId)
+    );
+  }, [categories, selectedParentId, selectedSubId, categoryCounts.usedIds]);
+
+  const trimmedQuery = searchInput.trim();
+
+  // 2차 + 3차 필터: 대분류/소분류 + 거래처/내용/태그/메모 검색 적용
+  const filteredTransactions = useMemo(() => {
+    const q = trimmedQuery.toLowerCase();
+    const isTagOnlyQuery = q.startsWith('#') && q.length > 1;
+    const tagKeyword = isTagOnlyQuery ? q.slice(1) : q;
+
+    return typeFilteredTransactions.filter((tx) => {
+      // 카테고리 필터
+      if (selectedParentId !== 'ALL') {
+        if (!tx.category_id) return false;
+        if (selectedSubId !== 'ALL') {
+          if (tx.category_id !== selectedSubId) return false;
+        } else if (tx.category_id !== selectedParentId) {
+          const cat = categoryMap.get(tx.category_id);
+          if (cat?.parent_id !== selectedParentId) return false;
+        }
+      }
+
+      // 텍스트 검색 필터 (거래처 / 내용 / 태그 / 메모)
+      if (q) {
+        const tags = Array.isArray(tx.tags) ? tx.tags : [];
+        if (isTagOnlyQuery) {
+          return tags.some((tag) => tag.toLowerCase().includes(tagKeyword));
+        }
+
+        const inMerchant = (tx.merchant || '').toLowerCase().includes(q);
+        const inTitle = (tx.title || '').toLowerCase().includes(q);
+        const inMemo = (tx.memo || '').toLowerCase().includes(q);
+        const inTags = tags.some((tag) => tag.toLowerCase().includes(q));
+        return inMerchant || inTitle || inMemo || inTags;
+      }
+
+      return true;
+    });
+  }, [
+    typeFilteredTransactions,
+    selectedParentId,
+    selectedSubId,
+    trimmedQuery,
+    categoryMap,
+  ]);
 
   // 가계부 탭 상단 미니 요약 (해당 월 전체 기준 수입 / 순지출 / 수지)
   const monthQuickSummary = useMemo(() => {
@@ -220,6 +341,35 @@ export default function LedgerPage() {
     const netExpense = expense - refund;
     return { income, netExpense, balance: income - netExpense };
   }, [transactions]);
+
+  const hasSubFilter = selectedParentId !== 'ALL' || trimmedQuery !== '';
+
+  // 카테고리 또는 검색 필터 적용 시 조회 결과 합계 (이체 제외)
+  const filteredSummaryTotal = useMemo(() => {
+    if (!hasSubFilter) return null;
+    let total = 0;
+    filteredTransactions.forEach((t) => {
+      if (t.tx_type === 'EXPENSE') total -= t.amount;
+      else if (t.tx_type === 'INCOME' || t.tx_type === 'REFUND') total += t.amount;
+      else if (t.tx_type === 'ADJUSTMENT') total += t.amount;
+    });
+    return total;
+  }, [filteredTransactions, hasSubFilter]);
+
+  const activeCategoryLabel = useMemo(() => {
+    if (selectedParentId === 'ALL') return '';
+    const parentName = categoryMap.get(selectedParentId)?.name || '';
+    if (selectedSubId === 'ALL') return parentName;
+    const subName = categoryMap.get(selectedSubId)?.name || '';
+    return subName ? `${parentName} > ${subName}` : parentName;
+  }, [selectedParentId, selectedSubId, categoryMap]);
+
+  const activeFilterSummaryLabel = useMemo(() => {
+    const parts: string[] = [];
+    if (activeCategoryLabel) parts.push(activeCategoryLabel);
+    if (trimmedQuery) parts.push(`"${trimmedQuery}"`);
+    return parts.join(' · ');
+  }, [activeCategoryLabel, trimmedQuery]);
 
   const periodLabel =
     year === null || month === null
@@ -248,6 +398,10 @@ export default function LedgerPage() {
 
   const isLedgerTab = activeTab === 'ledger';
   const isPeriodReady = year !== null && month !== null;
+  const isAnyFiltered = txFilter !== 'ALL' || hasSubFilter;
+
+  const formatOptionLabel = (name: string, count: number) =>
+    count > 0 ? `${name} (${count})` : name;
 
   return (
     <main className="min-h-screen bg-[#f7f5f0] px-4 sm:px-8 py-7">
@@ -307,7 +461,7 @@ export default function LedgerPage() {
                     role="radio"
                     aria-checked={isSelected}
                     disabled={!isLedgerTab || !isPeriodReady}
-                    onClick={() => setTxFilter(opt.key)}
+                    onClick={() => handleTxFilterChange(opt.key)}
                     className={`px-3.5 py-1.5 text-xs sm:text-sm font-extrabold rounded-lg transition-all cursor-pointer ${
                       isSelected ? opt.activeClass : 'text-slate-600 hover:text-slate-900'
                     }`}
@@ -400,26 +554,183 @@ export default function LedgerPage() {
 
           {activeTab === 'ledger' ? (
             <div className="bg-white rounded-2xl border border-[#e3ddd2] shadow-sm overflow-hidden">
-              {/* 월간 빠른 합계 바 */}
-              <div className="bg-[#faf8f4] border-b border-[#e8e2d7] px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs font-bold">
-                <span className="text-slate-500">
-                  {txFilter === 'ALL'
-                    ? `총 ${transactions.length}건`
-                    : `${txFilter === 'EXPENSE' ? '지출' : '수입'} ${
-                        filteredTransactions.length
-                      }건 (전체 ${transactions.length}건)`}
-                </span>
-                <div className="flex flex-wrap items-center gap-4">
-                  <span className="text-emerald-700">
-                    수입 +{monthQuickSummary.income.toLocaleString()}원
+              {/* 카테고리 2단 필터 + 텍스트 검색 + 빠른 합계 바 */}
+              <div className="bg-[#faf8f4] border-b border-[#e8e2d7] px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+                {/* 좌측: 대분류 -> 소분류 드롭다운 + 거래처/내용/태그 검색창 */}
+                <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
+                  <span className="inline-flex items-center gap-1 text-xs font-extrabold text-slate-500">
+                    <Filter className="w-3.5 h-3.5 text-[#1b4d5c]" />
+                    카테고리
                   </span>
-                  <span className="text-rose-600">
-                    순지출 -{monthQuickSummary.netExpense.toLocaleString()}원
+
+                  {/* 1단: 대분류 드롭다운 */}
+                  <select
+                    aria-label="대분류 카테고리 필터"
+                    value={selectedParentId}
+                    onChange={(e) => handleParentCategoryChange(e.target.value)}
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-bold bg-white outline-none transition-colors cursor-pointer ${
+                      selectedParentId !== 'ALL'
+                        ? 'border-[#1b4d5c] text-[#1b4d5c] ring-1 ring-[#1b4d5c]/20'
+                        : 'border-slate-300 text-slate-700 hover:border-slate-400'
+                    }`}
+                  >
+                    <option value="ALL">대분류 전체</option>
+
+                    {txFilter === 'ALL' ? (
+                      <>
+                        {expenseParents.length > 0 && (
+                          <optgroup label="지출 대분류">
+                            {expenseParents.map((cat) => (
+                              <option key={cat.id} value={cat.id}>
+                                {formatOptionLabel(
+                                  cat.name,
+                                  categoryCounts.parentCount.get(cat.id) || 0
+                                )}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                        {incomeParents.length > 0 && (
+                          <optgroup label="수입 대분류">
+                            {incomeParents.map((cat) => (
+                              <option key={cat.id} value={cat.id}>
+                                {formatOptionLabel(
+                                  cat.name,
+                                  categoryCounts.parentCount.get(cat.id) || 0
+                                )}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                      </>
+                    ) : txFilter === 'EXPENSE' ? (
+                      expenseParents.map((cat) => (
+                        <option key={cat.id} value={cat.id}>
+                          {formatOptionLabel(
+                            cat.name,
+                            categoryCounts.parentCount.get(cat.id) || 0
+                          )}
+                        </option>
+                      ))
+                    ) : (
+                      incomeParents.map((cat) => (
+                        <option key={cat.id} value={cat.id}>
+                          {formatOptionLabel(
+                            cat.name,
+                            categoryCounts.parentCount.get(cat.id) || 0
+                          )}
+                        </option>
+                      ))
+                    )}
+                  </select>
+
+                  {/* 2단: 소분류 드롭다운 (대분류 선택 & 하위 소분류 존재 시 표시) */}
+                  {selectedParentId !== 'ALL' && subCategories.length > 0 && (
+                    <>
+                      <span className="text-xs font-bold text-slate-400">&gt;</span>
+                      <select
+                        aria-label="소분류 카테고리 필터"
+                        value={selectedSubId}
+                        onChange={(e) => setSelectedSubId(e.target.value)}
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-bold bg-white outline-none transition-colors cursor-pointer ${
+                          selectedSubId !== 'ALL'
+                            ? 'border-[#1b4d5c] text-[#1b4d5c] ring-1 ring-[#1b4d5c]/20'
+                            : 'border-slate-300 text-slate-700 hover:border-slate-400'
+                        }`}
+                      >
+                        <option value="ALL">
+                          소분류 전체 ({categoryCounts.parentCount.get(selectedParentId) || 0})
+                        </option>
+                        {subCategories.map((sub) => (
+                          <option key={sub.id} value={sub.id}>
+                            {formatOptionLabel(
+                              sub.name,
+                              categoryCounts.subCount.get(sub.id) || 0
+                            )}
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  )}
+
+                  {/* 거래처 / 내용 / 태그 / 메모 검색창 */}
+                  <div className="relative w-full sm:w-60">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      aria-label="거래처, 내용, 태그, 메모 검색"
+                      value={searchInput}
+                      onChange={(e) => setSearchInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') setSearchInput('');
+                      }}
+                      placeholder="거래처·내용·#태그·메모 검색"
+                      className={`w-full rounded-lg border pl-8 pr-7 py-1.5 text-xs font-semibold bg-white outline-none transition-colors placeholder:text-slate-400 ${
+                        trimmedQuery
+                          ? 'border-[#1b4d5c] text-slate-900 ring-1 ring-[#1b4d5c]/20'
+                          : 'border-slate-300 text-slate-800 focus:border-[#1b4d5c]'
+                      }`}
+                    />
+                    {searchInput && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchInput('')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                        aria-label="검색어 지우기"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* 필터·검색 초기화 버튼 */}
+                  {hasSubFilter && (
+                    <button
+                      type="button"
+                      onClick={handleResetFilters}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 bg-white border border-slate-300 hover:bg-slate-100 cursor-pointer transition-colors"
+                    >
+                      <RotateCcw className="w-3 h-3" /> 초기화
+                    </button>
+                  )}
+                </div>
+
+                {/* 우측: 건수 & 합계 요약 */}
+                <div className="flex flex-wrap items-center gap-4 text-xs font-bold">
+                  <span className="text-slate-500">
+                    {isAnyFiltered
+                      ? `조회 ${filteredTransactions.length}건 / 전체 ${transactions.length}건`
+                      : `총 ${transactions.length}건`}
                   </span>
-                  <span className="text-[#1b4d5c] font-extrabold">
-                    수지 {monthQuickSummary.balance >= 0 ? '+' : ''}
-                    {monthQuickSummary.balance.toLocaleString()}원
-                  </span>
+
+                  {filteredSummaryTotal !== null ? (
+                    <span
+                      className={`px-2.5 py-1 rounded-lg border font-extrabold ${
+                        filteredSummaryTotal > 0
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                          : filteredSummaryTotal < 0
+                          ? 'bg-rose-50 border-rose-200 text-rose-600'
+                          : 'bg-slate-100 border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {activeFilterSummaryLabel} 합계{' '}
+                      {filteredSummaryTotal > 0 ? '+' : ''}
+                      {filteredSummaryTotal.toLocaleString()}원
+                    </span>
+                  ) : (
+                    <>
+                      <span className="text-emerald-700">
+                        수입 +{monthQuickSummary.income.toLocaleString()}원
+                      </span>
+                      <span className="text-rose-600">
+                        순지출 -{monthQuickSummary.netExpense.toLocaleString()}원
+                      </span>
+                      <span className="text-[#1b4d5c] font-extrabold">
+                        수지 {monthQuickSummary.balance >= 0 ? '+' : ''}
+                        {monthQuickSummary.balance.toLocaleString()}원
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -446,11 +757,28 @@ export default function LedgerPage() {
                           colSpan={8}
                           className="py-16 text-center text-slate-400 font-bold"
                         >
-                          {transactions.length === 0
-                            ? `${periodLabel}에 등록된 거래 내역이 없습니다. 좌측 상단 [입력] 버튼으로 추가해 보세요.`
-                            : `${periodLabel}에 해당하는 ${
-                                txFilter === 'EXPENSE' ? '지출' : '수입'
-                              } 내역이 없습니다.`}
+                          {transactions.length === 0 ? (
+                            `${periodLabel}에 등록된 거래 내역이 없습니다. 좌측 상단 [입력] 버튼으로 추가해 보세요.`
+                          ) : (
+                            <div className="flex flex-col items-center gap-2.5">
+                              <span>
+                                {periodLabel}에 선택한 조건
+                                {activeFilterSummaryLabel
+                                  ? `(${activeFilterSummaryLabel})`
+                                  : ''}
+                                에 해당하는 거래 내역이 없습니다.
+                              </span>
+                              {hasSubFilter && (
+                                <button
+                                  type="button"
+                                  onClick={handleResetFilters}
+                                  className="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                                >
+                                  카테고리 · 검색 초기화
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </td>
                       </tr>
                     ) : (
@@ -526,12 +854,15 @@ export default function LedgerPage() {
                                 {tx.tags && tx.tags.length > 0 && (
                                   <div className="mt-1 flex flex-wrap gap-1">
                                     {tx.tags.map((tag) => (
-                                      <span
+                                      <button
                                         key={tag}
-                                        className="text-[10px] font-bold bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded"
+                                        type="button"
+                                        onClick={() => setSearchInput(`#${tag}`)}
+                                        className="text-[10px] font-bold bg-slate-100 hover:bg-[#1b4d5c] hover:text-white text-slate-500 px-1.5 py-0.5 rounded transition-colors cursor-pointer"
+                                        title={`#${tag} 태그로 필터링`}
                                       >
                                         #{tag}
-                                      </span>
+                                      </button>
                                     ))}
                                   </div>
                                 )}
