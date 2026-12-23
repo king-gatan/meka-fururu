@@ -158,15 +158,6 @@ export default function DiaryPage() {
     [monthlyStats, currentYearMonth]
   );
 
-  const avgMoodMeta = useMemo(() => {
-    if (!currentMonthStat?.avg_mood_score) return null;
-    const rounded = Math.min(
-      5,
-      Math.max(1, Math.round(currentMonthStat.avg_mood_score))
-    );
-    return MOOD_META[rounded] || null;
-  }, [currentMonthStat]);
-
   // 아카이브/검색 필터 결과
   const filteredArchive = useMemo(() => {
     const q = searchInput.trim().toLowerCase();
@@ -218,7 +209,6 @@ export default function DiaryPage() {
     setFormOpen(true);
   };
 
-  const todayHasDiary = Boolean(todayStr && diaryByDate.has(todayStr));
   const selectedDateInfo = selectedDate
     ? formatKoreanFullDate(selectedDate)
     : null;
@@ -235,28 +225,9 @@ export default function DiaryPage() {
             <ArrowLeft className="w-4 h-4" /> MEKA-FURURU
           </Link>
 
-          <div className="flex items-center gap-2">
-            <span className="hidden sm:inline-block text-xs font-bold text-[#6e5c4a] mr-1">
-              누적 일기 <strong className="font-mono text-[#2b2017]">{diaries.length}</strong>편
-            </span>
-            {todayStr && (
-              <button
-                type="button"
-                onClick={() => openWriteForDate(todayStr)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-extrabold rounded-xl bg-[#3b2c22] hover:bg-[#543f31] text-[#faf4ea] shadow-sm cursor-pointer transition-colors"
-              >
-                {todayHasDiary ? (
-                  <>
-                    <Pencil className="w-3.5 h-3.5" /> 오늘 일기 수정
-                  </>
-                ) : (
-                  <>
-                    <Plus className="w-4 h-4" /> 오늘 일기 쓰기
-                  </>
-                )}
-              </button>
-            )}
-          </div>
+          <span className="text-xs font-bold text-[#6e5c4a]">
+            누적 일기 <strong className="font-mono text-[#2b2017]">{diaries.length}</strong>편
+          </span>
         </div>
 
         {/* 에러 / 토스트 배너 */}
@@ -306,7 +277,7 @@ export default function DiaryPage() {
             {/* =====================================================
              * 좌측 페이지: 월간 달력(일~토) / 전체 검색 아카이브
              * ===================================================== */}
-            <aside className="lg:col-span-5 bg-[#f8f3e8] border-b lg:border-b-0 lg:border-r border-[#dfd2bc] p-5 sm:p-6 flex flex-col justify-between gap-5">
+            <aside className="lg:col-span-5 bg-[#f8f3e8] border-b lg:border-b-0 lg:border-r border-[#dfd2bc] p-5 sm:p-6 flex flex-col">
               <div className="space-y-4">
                 {/* 일기장 표제 + 좌측 모드 전환 */}
                 <div className="flex items-center justify-between gap-2 pb-3 border-b border-double border-[#cbbba0]">
@@ -364,22 +335,11 @@ export default function DiaryPage() {
                         <ChevronLeft className="w-4 h-4" />
                       </button>
 
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`${diaryFont.className} text-lg font-bold text-[#2b2017]`}
-                        >
-                          {viewYear}년 {viewMonth}월
-                        </span>
-                        {todayStr && (
-                          <button
-                            type="button"
-                            onClick={() => selectDateAndSyncMonth(todayStr)}
-                            className="px-2 py-0.5 rounded-md bg-white border border-[#d8cab3] hover:border-[#8b5e3c] text-[10px] font-extrabold text-[#8b5e3c] cursor-pointer"
-                          >
-                            오늘
-                          </button>
-                        )}
-                      </div>
+                      <span
+                        className={`${diaryFont.className} text-lg font-bold text-[#2b2017]`}
+                      >
+                        {viewYear}년 {viewMonth}월
+                      </span>
 
                       <button
                         type="button"
@@ -448,11 +408,7 @@ export default function DiaryPage() {
                                 ? 'ring-2 ring-[#b57c4b] ring-offset-1 ring-offset-[#f8f3e8]'
                                 : ''
                             }`}
-                            title={
-                              entry
-                                ? `${cell.ymd} 일기 있음 (${entry.char_count}자)`
-                                : `${cell.ymd}`
-                            }
+                            title={entry ? `${cell.ymd} 일기 있음` : cell.ymd}
                           >
                             <span
                               className={`font-mono text-xs font-bold ${
@@ -492,57 +448,12 @@ export default function DiaryPage() {
                       ))}
                     </div>
 
-                    {/* 이번 달 일기 요약 카드 (v_diary_monthly_stats) */}
-                    <div className="bg-white/85 border border-[#dfd2bc] rounded-xl p-3.5 space-y-2">
-                      <div className="flex items-center justify-between text-[11px] font-extrabold text-[#6e5c4a]">
-                        <span>{viewYear}년 {viewMonth}월 기록 요약</span>
-                        <span className="font-mono text-[#8b5e3c]">
-                          {currentMonthStat?.entry_count || 0}일 작성
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-2 text-center">
-                        <div className="bg-[#f8f3e8] rounded-lg py-2 px-1">
-                          <div className="text-[10px] font-bold text-[#8a7765]">
-                            이달의 기분
-                          </div>
-                          <div className="text-xs font-extrabold text-[#3b2c22] mt-1 flex items-center justify-center gap-1">
-                            {avgMoodMeta ? (
-                              <>
-                                <span
-                                  className={`w-2 h-2 rounded-full shrink-0 ${avgMoodMeta.dotClass}`}
-                                />
-                                <span className="truncate">
-                                  {avgMoodMeta.label}
-                                </span>
-                              </>
-                            ) : (
-                              '-'
-                            )}
-                          </div>
-                        </div>
-                        <div className="bg-[#f8f3e8] rounded-lg py-2 px-1">
-                          <div className="text-[10px] font-bold text-[#8a7765]">
-                            월 총 글자
-                          </div>
-                          <div className="font-mono text-sm font-black text-[#3b2c22] mt-0.5">
-                            {(
-                              currentMonthStat?.total_char_count || 0
-                            ).toLocaleString('ko-KR')}
-                          </div>
-                        </div>
-                        <div className="bg-[#f8f3e8] rounded-lg py-2 px-1">
-                          <div className="text-[10px] font-bold text-[#8a7765]">
-                            편당 평균
-                          </div>
-                          <div className="font-mono text-sm font-black text-[#3b2c22] mt-0.5">
-                            {(
-                              currentMonthStat?.avg_char_count || 0
-                            ).toLocaleString('ko-KR')}
-                            자
-                          </div>
-                        </div>
-                      </div>
+                    {/* 이번 달 일기 요약 카드 (작성 일수만 표시) */}
+                    <div className="bg-white/85 border border-[#dfd2bc] rounded-xl px-3.5 py-3 flex items-center justify-between text-xs font-extrabold text-[#6e5c4a]">
+                      <span>{viewYear}년 {viewMonth}월 기록 요약</span>
+                      <span className="font-mono text-[#8b5e3c]">
+                        {currentMonthStat?.entry_count || 0}일 작성
+                      </span>
                     </div>
                   </div>
                 ) : (
@@ -668,11 +579,6 @@ export default function DiaryPage() {
                     </div>
                   </div>
                 )}
-              </div>
-
-              <div className="pt-2 border-t border-[#e5d9c6] text-[10px] font-mono text-[#9c8b78] flex items-center justify-between">
-                <span>WEEK: SUN — SAT</span>
-                <span>TOTAL {diaries.length} ENTRIES</span>
               </div>
             </aside>
 
@@ -916,8 +822,7 @@ export default function DiaryPage() {
 
                     {activeDiary && (
                       <div className="font-mono text-[10px] text-[#9c8b78]">
-                        {activeDiary.char_count.toLocaleString('ko-KR')}자 · 수정{' '}
-                        {formatKstDateTime(activeDiary.updated_at)}
+                        수정 {formatKstDateTime(activeDiary.updated_at)}
                       </div>
                     )}
                   </footer>

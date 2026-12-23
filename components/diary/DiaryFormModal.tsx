@@ -188,8 +188,6 @@ export default function DiaryFormModal({
     );
   };
 
-  const trimmedCharCount = content.trim().length;
-
   return (
     <div className="fixed inset-0 z-50 bg-[#1a140e]/65 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5">
       <div className="bg-[#fcf8f0] rounded-2xl shadow-2xl border border-[#cfc0a9] w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
@@ -200,9 +198,6 @@ export default function DiaryFormModal({
             <h2 className={`${fontClassName} text-lg font-bold`}>
               {isEdit ? `${initialDiary?.diary_date} 일기 고쳐 쓰기` : '오늘의 일기 쓰기'}
             </h2>
-            <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-white/10 text-[#ebd8c3]">
-              {trimmedCharCount.toLocaleString('ko-KR')}자
-            </span>
           </div>
           <button
             type="button"
