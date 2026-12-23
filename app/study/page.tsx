@@ -810,12 +810,30 @@ export default function StudyPage() {
 
       {/* 1. 무제 공책 상세 보기 모달 */}
       {activeDetailNote && (
-        <StudyDetailModal childNotes="{activeChildNotes}" fontClassName="{studyFont.className}" isBusyAction="{isDetailBusy}" note="{activeDetailNote}" onClose="{handleCloseDetail}" onEdit="{handleEditFromDetail}" onIncrementReview="{handleIncrementReview}" onNavigateNote="{handleNavigateNote}" onTogglePin="{handleTogglePin}"/>
+        <StudyDetailModal
+          note={activeDetailNote}
+          childNotes={activeChildNotes}
+          fontClassName={studyFont.className}
+          isBusyAction={isDetailBusy}
+          onClose={handleCloseDetail}
+          onEdit={handleEditFromDetail}
+          onTogglePin={handleTogglePin}
+          onIncrementReview={handleIncrementReview}
+          onNavigateNote={handleNavigateNote}
+        />
       )}
 
       {/* 2. 스터디 노트 작성 / 편집 / 삭제 모달 */}
       {formOpen && (
-        <StudyFormModal allNotes="{notes}" fontClassName="{studyFont.className}" initialNote="{editingNote}" onClose="{handleCloseForm}" onSaved="{handleSavedForm}" todayStr="{todayStr}" typeSuggestions="{typeSuggestions}"/>
+        <StudyFormModal
+          initialNote={editingNote}
+          allNotes={notes}
+          typeSuggestions={typeSuggestions}
+          todayStr={todayStr}
+          fontClassName={studyFont.className}
+          onClose={handleCloseForm}
+          onSaved={handleSavedForm}
+        />
       )}
     </main>
   );
