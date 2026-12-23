@@ -13,7 +13,7 @@ import {
   Pencil,
   Pin,
   Bold,
-  Italic,
+  Underline,
   Highlighter,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -136,50 +136,67 @@ export default function StudyFormModal({
     [allNotes, initialNote?.id]
   );
 
-  // 드래그한 텍스트에 인라인 마크다운 서식 적용/해제 (**, *, ***, ==)
-  const applyInlineFormat = (marker: string, placeholderText: string) => {
+  // 드래그한 텍스트에 인라인 서식 적용/해제 (**, __, **__/__**, ==)
+  const applyInlineFormat = (
+    openMarker: string,
+    closeMarker: string,
+    placeholderText: string
+  ) => {
     const el = contentTextareaRef.current;
     if (!el) return;
 
     const start = el.selectionStart;
     const end = el.selectionEnd;
     const selected = content.slice(start, end);
-    const mLen = marker.length;
+    const oLen = openMarker.length;
+    const cLen = closeMarker.length;
 
     let nextValue = '';
     let nextSelStart = start;
     let nextSelEnd = end;
 
     if (selected) {
-      // 이미 동일 기호로 감싸져 있으면 해제
+      // 선택 영역 자체가 기호로 감싸져 있는 경우 -> 해제
       if (
-        selected.length > mLen * 2 &&
-        selected.startsWith(marker) &&
-        selected.endsWith(marker)
+        selected.length > oLen + cLen &&
+        selected.startsWith(openMarker) &&
+        selected.endsWith(closeMarker)
       ) {
-        const unwrapped = selected.slice(mLen, -mLen);
+        const unwrapped = selected.slice(oLen, selected.length - cLen);
         nextValue = content.slice(0, start) + unwrapped + content.slice(end);
         nextSelStart = start;
         nextSelEnd = start + unwrapped.length;
+      } else if (
+        // 선택 영역 바로 앞뒤가 동일 기호로 감싸져 있는 경우 -> 해제
+        start >= oLen &&
+        content.slice(start - oLen, start) === openMarker &&
+        content.slice(end, end + cLen) === closeMarker
+      ) {
+        nextValue =
+          content.slice(0, start - oLen) +
+          selected +
+          content.slice(end + cLen);
+        nextSelStart = start - oLen;
+        nextSelEnd = end - oLen;
       } else {
         nextValue =
           content.slice(0, start) +
-          marker +
+          openMarker +
           selected +
-          marker +
+          closeMarker +
           content.slice(end);
-        nextSelStart = start + mLen;
-        nextSelEnd = end + mLen;
+        nextSelStart = start + oLen;
+        nextSelEnd = end + oLen;
       }
     } else {
       nextValue =
         content.slice(0, start) +
-        marker +
+        openMarker +
         placeholderText +
-        marker +
+        closeMarker +
         content.slice(end);
-      nextSelStart = start + mLen;
-      nextSelEnd = start + mLen + placeholderText.length;
+      nextSelStart = start + oLen;
+      nextSelEnd = start + oLen + placeholderText.length;
     }
 
     setContent(nextValue);
@@ -189,25 +206,25 @@ export default function StudyFormModal({
     });
   };
 
-  // 에디터 단축키 지원 (Ctrl/Cmd+B: 굵게, Ctrl/Cmd+I: 기울임, Ctrl/Cmd+Shift+B: 굵게+기울임, Ctrl/Cmd+Shift+H: 형광펜)
+  // 에디터 단축키 (Ctrl+B: 굵게, Ctrl+U: 밑줄, Ctrl+Shift+U: 굵게+밑줄, Ctrl+Shift+H: 형광펜)
   const handleContentKeyDown = (
     e: React.KeyboardEvent<HTMLTextAreaElement>
   ) => {
     if (!(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
 
-    if (key === 'b' && e.shiftKey) {
+    if (key === 'b' && !e.shiftKey) {
       e.preventDefault();
-      applyInlineFormat('***', '굵게+기울임');
-    } else if (key === 'b') {
+      applyInlineFormat('**', '**', '굵게');
+    } else if (key === 'u' && e.shiftKey) {
       e.preventDefault();
-      applyInlineFormat('**', '굵게');
-    } else if (key === 'i') {
+      applyInlineFormat('**__', '__**', '굵게+밑줄');
+    } else if (key === 'u') {
       e.preventDefault();
-      applyInlineFormat('*', '기울임');
+      applyInlineFormat('__', '__', '밑줄');
     } else if (key === 'h' && e.shiftKey) {
       e.preventDefault();
-      applyInlineFormat('==', '형광펜');
+      applyInlineFormat('==', '==', '형광펜');
     }
   };
 
@@ -530,7 +547,7 @@ export default function StudyFormModal({
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-extrabold text-[#1c1e21]">
-                학습 본문 (**굵게** · *기울임* · ***굵게+기울임*** · ==형광펜== · ```코드블록) *
+                학습 본문 (**굵게** · __밑줄__ · **__굵게+밑줄__** · ==형광펜== · ```코드블록) *
               </label>
 
               <div className="flex flex-wrap items-center gap-1.5">
@@ -538,32 +555,34 @@ export default function StudyFormModal({
                   <div className="inline-flex items-center rounded-lg border border-neutral-300 bg-white overflow-hidden text-[11px] font-extrabold">
                     <button
                       type="button"
-                      onClick={() => applyInlineFormat('**', '굵게')}
-                      className="inline-flex items-center gap-0.5 px-2 py-1 text-neutral-700 hover:bg-neutral-100 cursor-pointer"
+                      onClick={() => applyInlineFormat('**', '**', '굵게')}
+                      className="inline-flex items-center px-2 py-1 text-neutral-700 hover:bg-neutral-100 cursor-pointer"
                       title="굵게 (**텍스트** · Ctrl+B)"
                     >
                       <Bold className="w-3.5 h-3.5"/>
                     </button>
                     <button
                       type="button"
-                      onClick={() => applyInlineFormat('*', '기울임')}
-                      className="inline-flex items-center gap-0.5 px-2 py-1 border-l border-neutral-200 text-neutral-700 hover:bg-neutral-100 cursor-pointer"
-                      title="기울임 (*텍스트* · Ctrl+I)"
+                      onClick={() => applyInlineFormat('__', '__', '밑줄')}
+                      className="inline-flex items-center px-2 py-1 border-l border-neutral-200 text-neutral-700 hover:bg-neutral-100 cursor-pointer"
+                      title="밑줄 (__텍스트__ · Ctrl+U)"
                     >
-                      <Italic className="w-3.5 h-3.5"/>
+                      <Underline className="w-3.5 h-3.5"/>
                     </button>
                     <button
                       type="button"
-                      onClick={() => applyInlineFormat('***', '굵게+기울임')}
-                      className="inline-flex items-center px-2 py-1 border-l border-neutral-200 text-neutral-700 hover:bg-neutral-100 cursor-pointer font-serif italic font-black"
-                      title="굵게+기울임 (***텍스트*** · Ctrl+Shift+B)"
+                      onClick={() =>
+                        applyInlineFormat('**__', '__**', '굵게+밑줄')
+                      }
+                      className="inline-flex items-center px-2 py-1 border-l border-neutral-200 text-neutral-800 hover:bg-neutral-100 cursor-pointer font-black underline decoration-2 underline-offset-2 leading-none"
+                      title="굵게+밑줄 (**__텍스트__** · Ctrl+Shift+U)"
                     >
-                      BI
+                      BU
                     </button>
                     <button
                       type="button"
-                      onClick={() => applyInlineFormat('==', '형광펜')}
-                      className="inline-flex items-center gap-1 px-2 py-1 border-l border-neutral-200 text-amber-800 bg-yellow-50 hover:bg-yellow-100 cursor-pointer"
+                      onClick={() => applyInlineFormat('==', '==', '형광펜')}
+                      className="inline-flex items-center px-2 py-1 border-l border-neutral-200 text-amber-800 bg-yellow-50 hover:bg-yellow-100 cursor-pointer"
                       title="형광펜 (==텍스트== · Ctrl+Shift+H)"
                     >
                       <Highlighter className="w-3.5 h-3.5"/>
@@ -606,7 +625,7 @@ export default function StudyFormModal({
                 onChange={(e) => setContent(e.target.value)}
                 onKeyDown={handleContentKeyDown}
                 placeholder={
-                  '## 핵심 개념\n- **굵게**, *기울임*, ***굵게+기울임***, ==형광펜==으로 강조할 수 있습니다.\n\n```sql\nCREATE INDEX idx_example ON table_name (col);\n```'
+                  '## 핵심 개념\n- **굵게**, __밑줄__, **__굵게+밑줄__**, ==형광펜==으로 강조할 수 있습니다.\n\n```sql\nCREATE INDEX idx_example ON table_name (col);\n```'
                 }
                 required
                 className={`${fontClassName} w-full border border-neutral-300 bg-white rounded-xl p-4 text-sm leading-relaxed text-[#1c1e21] focus:border-[#1d4ed8] outline-none resize-y`}

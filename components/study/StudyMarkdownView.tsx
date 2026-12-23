@@ -61,50 +61,19 @@ function splitMarkdownBlocks(content: string): ContentBlock[] {
 
 /**
  * 인라인 마크다운 렌더링
+ * - `인라인 코드`, [링크](url) 우선 보호
  * - ==형광펜==
- * - ***굵게+기울임***
  * - **굵게**
- * - *기울임*
- * - `인라인 코드`, [링크](url)
- * (형광펜과 굵게/기울임의 상호 중첩도 지원)
+ * - __밑줄__
+ * - **__굵게+밑줄__** (또는 __**굵게+밑줄**__, 재귀 파싱으로 자동 지원)
  */
 function renderInline(text: string): React.ReactNode[] {
   const parts = text.split(
-    /(==[^=\n]+==|\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*[^*\n]+\*)/g
+    /(`[^`\n]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|==(?:(?!==)[^\n])+==|\*\*(?:(?!\*\*)[^\n])+\*\*|__(?:(?!__)[^\n])+__)/g
   );
 
   return parts.map((part, idx) => {
-    // 1. 형광펜 (==텍스트==)
-    if (part.startsWith('==') && part.endsWith('==') && part.length > 4) {
-      return (
-        <mark
-          key={idx}
-          className="bg-yellow-200/85 text-[#111315] px-1 py-0.5 rounded-sm box-decoration-clone"
-        >
-          {renderInline(part.slice(2, -2))}
-        </mark>
-      );
-    }
-
-    // 2. 굵게 + 기울임 (***텍스트***)
-    if (part.startsWith('***') && part.endsWith('***') && part.length > 6) {
-      return (
-        <strong key={idx} className="font-bold text-[#111315]">
-          <em className="italic">{renderInline(part.slice(3, -3))}</em>
-        </strong>
-      );
-    }
-
-    // 3. 굵게 (**텍스트**)
-    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-      return (
-        <strong key={idx} className="font-bold text-[#111315]">
-          {renderInline(part.slice(2, -2))}
-        </strong>
-      );
-    }
-
-    // 4. 인라인 코드 (`코드`)
+    // 1. 인라인 코드 (`코드`) - 내부 서식 파싱 제외
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
       return (
         <code
@@ -116,7 +85,7 @@ function renderInline(text: string): React.ReactNode[] {
       );
     }
 
-    // 5. 하이퍼링크 ([텍스트](url))
+    // 2. 하이퍼링크 ([텍스트](url))
     const linkMatch = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
     if (linkMatch) {
       return (
@@ -132,12 +101,36 @@ function renderInline(text: string): React.ReactNode[] {
       );
     }
 
-    // 6. 기울임 (*텍스트*)
-    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+    // 3. 형광펜 (==텍스트==)
+    if (part.startsWith('==') && part.endsWith('==') && part.length > 4) {
       return (
-        <em key={idx} className="italic text-neutral-700">
-          {renderInline(part.slice(1, -1))}
-        </em>
+        <mark
+          key={idx}
+          className="bg-yellow-200/85 text-[#111315] px-1 py-0.5 rounded-sm box-decoration-clone"
+        >
+          {renderInline(part.slice(2, -2))}
+        </mark>
+      );
+    }
+
+    // 4. 굵게 (**텍스트**)
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-bold text-[#111315]">
+          {renderInline(part.slice(2, -2))}
+        </strong>
+      );
+    }
+
+    // 5. 밑줄 (__텍스트__)
+    if (part.startsWith('__') && part.endsWith('__') && part.length > 4) {
+      return (
+        <u
+          key={idx}
+          className="underline decoration-[#1c1e21] decoration-[1.5px] underline-offset-4"
+        >
+          {renderInline(part.slice(2, -2))}
+        </u>
       );
     }
 
