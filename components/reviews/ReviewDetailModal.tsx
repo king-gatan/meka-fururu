@@ -135,7 +135,7 @@ export default function ReviewDetailModal({ review, onClose, onEdit }: Props) {
         >
           {/* 좌측 공책 빨간 여백선 */}
           <div className="sm:border-l-2 sm:border-rose-300/80 sm:ml-10 px-5 sm:px-8 py-6 space-y-6">
-            {/* 평점 · 한줄평 · 분량 요약 박스 */}
+            {/* 평점 · 한줄평 요약 박스 */}
             <div className="bg-white/90 border border-slate-200 rounded-xl p-4 shadow-2xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -163,11 +163,6 @@ export default function ReviewDetailModal({ review, onClose, onEdit }: Props) {
                       미평가
                     </span>
                   )}
-                </div>
-
-                <div className="font-mono text-[11px] font-bold text-slate-400">
-                  섹션 {review.section_count}개 · 본문{' '}
-                  {review.body_char_count.toLocaleString('ko-KR')}자
                 </div>
               </div>
 

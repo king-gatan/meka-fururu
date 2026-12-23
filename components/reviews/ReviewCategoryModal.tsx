@@ -11,6 +11,7 @@ import {
   FolderCog,
   ArrowUp,
   ArrowDown,
+  RotateCcw,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import {
@@ -25,6 +26,12 @@ type Props = {
   onChanged: (message: string) => void;
 };
 
+function getNextSortOrder(list: ReviewCategoryItem[]): number {
+  return list.length > 0
+    ? Math.max(...list.map((c) => c.sort_order)) + 1
+    : 1;
+}
+
 export default function ReviewCategoryModal({
   categories,
   reviewCountByCategory,
@@ -34,7 +41,9 @@ export default function ReviewCategoryModal({
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const [name, setName] = useState('');
-  const [sortOrder, setSortOrder] = useState('0');
+  const [sortOrder, setSortOrder] = useState(() =>
+    String(getNextSortOrder(categories))
+  );
   const [isActive, setIsActive] = useState(true);
   const [tocItems, setTocItems] = useState<string[]>(['']);
 
@@ -55,15 +64,15 @@ export default function ReviewCategoryModal({
     [categories, selectedId]
   );
 
-  const loadIntoForm = (cat: ReviewCategoryItem | null) => {
+  const loadIntoForm = (
+    cat: ReviewCategoryItem | null,
+    overrideNextOrder?: number
+  ) => {
     setErrorMsg('');
     if (!cat) {
       setSelectedId(null);
       setName('');
-      const nextOrder =
-        categories.length > 0
-          ? Math.max(...categories.map((c) => c.sort_order)) + 1
-          : 1;
+      const nextOrder = overrideNextOrder ?? getNextSortOrder(categories);
       setSortOrder(String(nextOrder));
       setIsActive(true);
       setTocItems(['']);
@@ -131,7 +140,9 @@ export default function ReviewCategoryModal({
       : `"${trimmedName}" 분류가 등록되었습니다.`;
 
     if (!selectedCategory) {
-      loadIntoForm(null);
+      const nextOrder =
+        Math.max(parsedOrder, ...categories.map((c) => c.sort_order)) + 1;
+      loadIntoForm(null, nextOrder);
     }
     onChanged(msg);
   };
@@ -162,7 +173,8 @@ export default function ReviewCategoryModal({
     }
 
     const deletedName = selectedCategory.name;
-    loadIntoForm(null);
+    const remaining = categories.filter((c) => c.id !== selectedCategory.id);
+    loadIntoForm(null, getNextSortOrder(remaining));
     onChanged(`"${deletedName}" 분류가 삭제되었습니다.`);
   };
 
@@ -201,17 +213,13 @@ export default function ReviewCategoryModal({
         <div className="grid grid-cols-1 md:grid-cols-12 flex-1 min-h-0 overflow-hidden">
           {/* 좌측: 분류 목록 */}
           <div className="md:col-span-5 border-b md:border-b-0 md:border-r border-slate-200 flex flex-col bg-[#f8f7f1] max-h-[34vh] md:max-h-none">
-            <div className="p-3 border-b border-slate-200 flex items-center justify-between bg-white/80 shrink-0">
+            <div className="px-3.5 py-3 border-b border-slate-200 flex items-center justify-between bg-white/80 shrink-0">
               <span className="text-xs font-extrabold text-slate-600">
                 등록된 분류 ({categories.length}개)
               </span>
-              <button
-                type="button"
-                onClick={() => loadIntoForm(null)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#1e3a5f] hover:bg-[#162c49] text-white text-xs font-extrabold cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" /> 새 분류
-              </button>
+              <span className="text-[11px] font-semibold text-slate-400">
+                항목 클릭 시 편집
+              </span>
             </div>
 
             <div className="overflow-y-auto flex-1 p-2.5 space-y-1.5">
@@ -229,12 +237,17 @@ export default function ReviewCategoryModal({
                     <button
                       key={cat.id}
                       type="button"
-                      onClick={() => loadIntoForm(cat)}
+                      onClick={() => loadIntoForm(isSelected ? null : cat)}
                       className={`w-full text-left p-2.5 rounded-xl border transition-all cursor-pointer ${
                         isSelected
                           ? 'bg-sky-50 border-[#1e3a5f] ring-1 ring-[#1e3a5f]'
                           : 'bg-white border-slate-200 hover:border-slate-300'
                       }`}
+                      title={
+                        isSelected
+                          ? '다시 클릭하면 선택이 해제됩니다'
+                          : '클릭하여 분류 편집'
+                      }
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span
@@ -279,17 +292,27 @@ export default function ReviewCategoryModal({
             </div>
           </div>
 
-          {/* 우측: 분류 편집 폼 */}
+          {/* 우측: 분류 등록 / 편집 폼 */}
           <form
             onSubmit={handleSubmit}
             className="md:col-span-7 overflow-y-auto p-5 space-y-4 bg-white"
           >
-            <div className="pb-2 border-b border-slate-100 flex items-center justify-between">
+            <div className="pb-2 border-b border-slate-100 flex items-center justify-between gap-2">
               <h3 className="text-sm font-black text-[#1e3a5f]">
                 {selectedCategory
                   ? `"${selectedCategory.name}" 분류 편집`
                   : '새 리뷰 분류 등록'}
               </h3>
+
+              {selectedCategory && (
+                <button
+                  type="button"
+                  onClick={() => loadIntoForm(null)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-extrabold cursor-pointer transition-colors"
+                >
+                  <RotateCcw className="w-3 h-3" /> 신규 등록으로
+                </button>
+              )}
             </div>
 
             {errorMsg && (

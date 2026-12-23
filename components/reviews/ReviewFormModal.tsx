@@ -205,11 +205,6 @@ export default function ReviewFormModal({
     });
   };
 
-  const totalCharCount = useMemo(
-    () => sections.reduce((sum, s) => sum + s.body.length, 0),
-    [sections]
-  );
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
@@ -354,9 +349,6 @@ export default function ReviewFormModal({
             <h2 className="text-base sm:text-lg font-black">
               {isEdit ? '리뷰 글 편집' : '새 리뷰 글 작성'}
             </h2>
-            <span className="font-mono text-[11px] bg-white/15 px-2 py-0.5 rounded text-sky-100">
-              본문 {totalCharCount.toLocaleString('ko-KR')}자
-            </span>
           </div>
           <button
             type="button"

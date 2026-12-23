@@ -30,7 +30,7 @@ import {
 } from '@/lib/reviewTypes';
 
 type StatusFilter = 'ALL' | ReviewStatus;
-type SortMode = 'recent' | 'rating' | 'length';
+type SortMode = 'recent' | 'rating';
 
 export default function ReviewsPage() {
   const [todayStr, setTodayStr] = useState('');
@@ -112,11 +112,9 @@ export default function ReviewsPage() {
     let doneCount = 0;
     let writingCount = 0;
     let plannedCount = 0;
-    let totalChars = 0;
 
     reviews.forEach((r) => {
       countMap.set(r.category_id, (countMap.get(r.category_id) || 0) + 1);
-      totalChars += r.body_char_count;
       if (r.status === '작성완료') doneCount += 1;
       else if (r.status === '작성중') writingCount += 1;
       else plannedCount += 1;
@@ -124,7 +122,7 @@ export default function ReviewsPage() {
 
     return {
       reviewCountByCategory: countMap,
-      summaryStats: { doneCount, writingCount, plannedCount, totalChars },
+      summaryStats: { doneCount, writingCount, plannedCount },
     };
   }, [reviews]);
 
@@ -157,10 +155,6 @@ export default function ReviewsPage() {
         const ra = a.rating ?? -1;
         const rb = b.rating ?? -1;
         if (rb !== ra) return rb - ra;
-      } else if (sortMode === 'length') {
-        if (b.body_char_count !== a.body_char_count) {
-          return b.body_char_count - a.body_char_count;
-        }
       }
       if (b.written_date !== a.written_date) {
         return b.written_date.localeCompare(a.written_date);
@@ -274,14 +268,6 @@ export default function ReviewsPage() {
                       {summaryStats.plannedCount}
                     </strong>
                   </span>
-                  <span className="text-slate-300">|</span>
-                  <span>
-                    누적{' '}
-                    <strong className="font-mono text-[#1e3a5f]">
-                      {summaryStats.totalChars.toLocaleString('ko-KR')}
-                    </strong>
-                    자
-                  </span>
                 </div>
               </div>
 
@@ -356,7 +342,6 @@ export default function ReviewsPage() {
                   >
                     <option value="recent">최신 작성순</option>
                     <option value="rating">평점 높은순</option>
-                    <option value="length">글자 수 많은순</option>
                   </select>
 
                   <div className="relative flex-1 sm:flex-none sm:w-60">
@@ -410,7 +395,7 @@ export default function ReviewsPage() {
             {/* 리뷰 리스트 테이블 (유선지 위 깔끔한 아카이브 목록) */}
             <section className="px-4 sm:px-8 py-5">
               <div className="overflow-x-auto bg-white/80 backdrop-blur-[1px] rounded-xl border border-slate-200/90">
-                <table className="w-full border-collapse min-w-[820px] text-sm">
+                <table className="w-full border-collapse min-w-[720px] text-sm">
                   <thead>
                     <tr className="border-b-2 border-[#1e3a5f] bg-[#f4f7fb]/90 text-[#1e3a5f] text-xs tracking-wider">
                       <th className="py-3 px-3.5 font-black w-28 text-center">
@@ -428,9 +413,6 @@ export default function ReviewsPage() {
                       <th className="py-3 px-3 font-black w-24 text-center">
                         상태
                       </th>
-                      <th className="py-3 px-3 font-black w-24 text-center">
-                        분량
-                      </th>
                       <th className="py-3 px-3 font-black w-14 text-center">
                         편집
                       </th>
@@ -441,7 +423,7 @@ export default function ReviewsPage() {
                     {isLoading ? (
                       <tr>
                         <td
-                          colSpan={7}
+                          colSpan={6}
                           className="py-16 text-center text-sm font-bold text-[#1e3a5f]"
                         >
                           <span className="inline-flex items-center gap-2">
@@ -452,7 +434,7 @@ export default function ReviewsPage() {
                     ) : filteredReviews.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={7}
+                          colSpan={6}
                           className="py-16 text-center text-sm font-bold text-slate-400"
                         >
                           {categories.length === 0
@@ -543,14 +525,6 @@ export default function ReviewsPage() {
                                 />
                                 {review.status}
                               </span>
-                            </td>
-
-                            {/* 분량 (섹션 수 / 글자 수) */}
-                            <td className="py-3.5 px-3 text-center font-mono text-[11px] font-bold text-slate-500 whitespace-nowrap">
-                              <div>{review.section_count}섹션</div>
-                              <div className="text-[10px] text-slate-400">
-                                {review.body_char_count.toLocaleString('ko-KR')}자
-                              </div>
                             </td>
 
                             {/* 행 끝 편집 버튼 */}
