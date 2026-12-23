@@ -21,6 +21,8 @@ import {
   getLocalDateString,
   getLocalTimeString,
   formatTimeShort,
+  format24HourTimeInput,
+  normalize24HourTime,
   isValidFourDigitDate,
   makeSafeDeletedAt,
 } from '@/lib/healthTypes';
@@ -112,6 +114,13 @@ export default function BodyMetricFormModal({
     setMeasuredDate(parts.join('-'));
   };
 
+  const handleTimeBlur = () => {
+    const normalized = normalize24HourTime(measuredTime);
+    if (normalized) {
+      setMeasuredTime(normalized);
+    }
+  };
+
   const handleSelectMeasureType = (mt: MeasureType) => {
     setMeasureType(mt);
     if (mt === '인바디' || mt === '건강검진') {
@@ -151,6 +160,16 @@ export default function BodyMetricFormModal({
 
     if (!isValidFourDigitDate(measuredDate)) {
       return setErrorMsg('측정일을 올바른 4자리 연도(YYYY-MM-DD)로 입력하세요.');
+    }
+
+    let normalizedMeasuredTime: string | null = null;
+    if (measuredTime.trim()) {
+      normalizedMeasuredTime = normalize24HourTime(measuredTime);
+      if (!normalizedMeasuredTime) {
+        return setErrorMsg(
+          '측정 시각은 24시간 형식(00:00~23:59)으로 입력하세요. (예: 07:30)'
+        );
+      }
     }
 
     const wRes = parseOptionalNumber(weightKg, '체중(kg)', 0.1, 500, true);
@@ -194,7 +213,7 @@ export default function BodyMetricFormModal({
 
     const payload = {
       measured_date: measuredDate,
-      measured_time: measuredTime.trim() ? measuredTime.trim() : null,
+      measured_time: normalizedMeasuredTime,
       measure_type: measureType,
       measure_condition: measureCondition,
       weight_kg: wRes.val,
@@ -325,10 +344,11 @@ export default function BodyMetricFormModal({
                 />
               </div>
 
+              {/* 측정 시각 (24시간제 HH:MM 직접 입력) */}
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-[11px] font-extrabold text-teal-900">
-                    측정 시각 (선택)
+                    측정 시각 (24시간 · 선택)
                   </label>
                   <div className="flex items-center gap-2 text-[10px] font-extrabold text-teal-700">
                     <button
@@ -350,9 +370,15 @@ export default function BodyMetricFormModal({
                   </div>
                 </div>
                 <input
-                  type="time"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={5}
                   value={measuredTime}
-                  onChange={(e) => setMeasuredTime(e.target.value)}
+                  onChange={(e) =>
+                    setMeasuredTime(format24HourTimeInput(e.target.value))
+                  }
+                  onBlur={handleTimeBlur}
+                  placeholder="예: 07:30"
                   className={`${inputCls} font-mono font-bold`}
                 />
               </div>

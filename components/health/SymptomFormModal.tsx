@@ -28,6 +28,8 @@ import {
   getLocalDateString,
   getLocalTimeString,
   formatTimeShort,
+  format24HourTimeInput,
+  normalize24HourTime,
   isValidFourDigitDate,
   makeSafeDeletedAt,
 } from '@/lib/healthTypes';
@@ -126,6 +128,13 @@ export default function SymptomFormModal({
     return parts.join('-');
   };
 
+  const handleTimeBlur = () => {
+    const normalized = normalize24HourTime(symptomTime);
+    if (normalized) {
+      setSymptomTime(normalized);
+    }
+  };
+
   // 증상명 실시간 자동완성 후보
   const autoCompleteList = useMemo(() => {
     const q = symptomName.trim().toLowerCase();
@@ -204,6 +213,16 @@ export default function SymptomFormModal({
       return setErrorMsg('발생일을 올바른 4자리 연도(YYYY-MM-DD)로 입력하세요.');
     }
 
+    let normalizedSymptomTime: string | null = null;
+    if (symptomTime.trim()) {
+      normalizedSymptomTime = normalize24HourTime(symptomTime);
+      if (!normalizedSymptomTime) {
+        return setErrorMsg(
+          '발생 시각은 24시간 형식(00:00~23:59)으로 입력하세요. (예: 14:20)'
+        );
+      }
+    }
+
     const trimmedName = symptomName.trim().replace(/\s+/g, ' ');
     if (!trimmedName) {
       return setErrorMsg('증상명을 입력해 주세요.');
@@ -263,7 +282,7 @@ export default function SymptomFormModal({
 
     const payload = {
       symptom_date: symptomDate,
-      symptom_time: symptomTime.trim() ? symptomTime.trim() : null,
+      symptom_time: normalizedSymptomTime,
       body_part: bodyPart,
       symptom_name: trimmedName,
       severity,
@@ -415,10 +434,11 @@ export default function SymptomFormModal({
                 />
               </div>
 
+              {/* 발생 시각 (24시간제 HH:MM 직접 입력) */}
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-[11px] font-extrabold text-teal-900">
-                    발생 시각 (선택)
+                    발생 시각 (24시간 · 선택)
                   </label>
                   <div className="flex items-center gap-2 text-[10px] font-extrabold text-teal-700">
                     <button
@@ -440,9 +460,15 @@ export default function SymptomFormModal({
                   </div>
                 </div>
                 <input
-                  type="time"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={5}
                   value={symptomTime}
-                  onChange={(e) => setSymptomTime(e.target.value)}
+                  onChange={(e) =>
+                    setSymptomTime(format24HourTimeInput(e.target.value))
+                  }
+                  onBlur={handleTimeBlur}
+                  placeholder="예: 14:20"
                   className={`${inputCls} font-mono font-bold`}
                 />
               </div>

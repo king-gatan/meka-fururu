@@ -219,7 +219,7 @@ export function getLocalDateString(offsetDays = 0): string {
   return `${y}-${m}-${day}`;
 }
 
-/** 로컬(KST) 기준 현재 HH:MM 반환 */
+/** 로컬(KST) 기준 현재 24시간 HH:MM 반환 */
 export function getLocalTimeString(): string {
   const d = new Date();
   return `${String(d.getHours()).padStart(2, '0')}:${String(
@@ -230,6 +230,48 @@ export function getLocalTimeString(): string {
 export function formatTimeShort(timeStr: string | null): string {
   if (!timeStr) return '';
   return timeStr.slice(0, 5);
+}
+
+/** 24시간제 시각 입력 중 포맷팅 (숫자+콜론만 허용, '2320' -> '23:20') */
+export function format24HourTimeInput(raw: string): string {
+  const cleaned = raw.replace(/[^0-9:]/g, '');
+  const colonIdx = cleaned.indexOf(':');
+
+  if (colonIdx !== -1) {
+    const hPart = cleaned.slice(0, colonIdx).replace(/:/g, '').slice(0, 2);
+    const mPart = cleaned.slice(colonIdx + 1).replace(/:/g, '').slice(0, 2);
+    return `${hPart}:${mPart}`;
+  }
+
+  const digits = cleaned.slice(0, 4);
+  if (digits.length > 2) {
+    return `${digits.slice(0, 2)}:${digits.slice(2)}`;
+  }
+  return digits;
+}
+
+/** 24시간제 HH:MM 검증 및 정규화 (00:00 ~ 23:59, 예: '7:30' -> '07:30') */
+export function normalize24HourTime(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return null;
+
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (
+    Number.isNaN(hour) ||
+    Number.isNaN(minute) ||
+    hour < 0 ||
+    hour > 23 ||
+    minute < 0 ||
+    minute > 59
+  ) {
+    return null;
+  }
+
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 
 export function formatKoreanDate(dateStr: string): string {

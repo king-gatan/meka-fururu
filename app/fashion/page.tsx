@@ -253,11 +253,9 @@ export default function FashionPage() {
     if (full) setDetailItem(full);
   };
 
-  const openCreateModal = (presetStatus?: FashionStatus) => {
+  const openCreateModal = () => {
     setEditingItem(null);
-    setDefaultFormStatus(
-      presetStatus || (activeTab === 'wishlist' ? '구입예정' : '보유중')
-    );
+    setDefaultFormStatus(activeTab === 'wishlist' ? '구입예정' : '보유중');
     setFormOpen(true);
   };
 
@@ -367,22 +365,13 @@ export default function FashionPage() {
             <ArrowLeft className="w-4 h-4" /> MEKA-FURURU
           </Link>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => openCreateModal('구입예정')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-extrabold rounded-lg bg-[#7c2d36] hover:bg-[#64222a] text-[#fbecee] border border-[#a84a55] cursor-pointer transition-colors"
-            >
-              <Bookmark className="w-3.5 h-3.5" /> 위시 추가
-            </button>
-            <button
-              type="button"
-              onClick={() => openCreateModal('보유중')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-extrabold rounded-lg bg-[#b08d57] hover:bg-[#9c7b48] text-[#121926] shadow-sm cursor-pointer transition-colors"
-            >
-              <Plus className="w-4 h-4" /> 아이템 등록
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-extrabold rounded-lg bg-[#b08d57] hover:bg-[#9c7b48] text-[#121926] shadow-sm cursor-pointer transition-colors"
+          >
+            <Plus className="w-4 h-4" /> 아이템 등록
+          </button>
         </div>
 
         {/* 테일러 장부 메인 컨테이너 */}
