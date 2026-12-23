@@ -115,26 +115,17 @@ export default function BugsPage() {
     );
   };
 
-  // 상단 요약 지표 계산
-  const summaryStats = useMemo(() => {
+  // 상태 탭 건수 집계
+  const tabCounts = useMemo(() => {
     let openCount = 0;
-    let controllableOpenCount = 0;
     let closedCount = 0;
-    let totalOccurrences = 0;
 
     bugs.forEach((b) => {
-      totalOccurrences += b.occurrence_count;
-      if (b.is_open) {
-        openCount += 1;
-        if (b.controllability === '통제가능' || b.controllability === '부분가능') {
-          controllableOpenCount += 1;
-        }
-      } else {
-        closedCount += 1;
-      }
+      if (b.is_open) openCount += 1;
+      else closedCount += 1;
     });
 
-    return { openCount, controllableOpenCount, closedCount, totalOccurrences };
+    return { openCount, closedCount };
   }, [bugs]);
 
   // 기존 사용 카테고리 + 기본 추천 카테고리 통합 (datalist용)
@@ -222,75 +213,6 @@ export default function BugsPage() {
           </div>
         </header>
 
-        {/* 무당벌레 요약 카드 3종 */}
-        <section className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
-          <button
-            type="button"
-            onClick={() => {
-              setStatusTab('open');
-              setCtrlFilter('ALL');
-            }}
-            className="text-left bg-white/95 rounded-2xl border-2 border-[#1f2328]/15 hover:border-[#b91c1c] p-4 shadow-2xs transition-all cursor-pointer flex items-center justify-between"
-          >
-            <div>
-              <div className="text-xs font-extrabold text-stone-500">
-                진행중 (미해결 · 해결중)
-              </div>
-              <div className="text-2xl font-black text-[#b91c1c] mt-0.5">
-                {summaryStats.openCount}건
-              </div>
-            </div>
-            <span className="w-10 h-10 rounded-full bg-red-50 border border-red-200 flex items-center justify-center">
-              <LadybugIcon className="w-6 h-6" />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setStatusTab('open');
-              setCtrlFilter('통제가능');
-            }}
-            className="text-left bg-white/95 rounded-2xl border-2 border-[#1f2328]/15 hover:border-emerald-600 p-4 shadow-2xs transition-all cursor-pointer flex items-center justify-between"
-          >
-            <div>
-              <div className="text-xs font-extrabold text-stone-500">
-                개선 가능 이슈 (통제·부분가능)
-              </div>
-              <div className="text-2xl font-black text-emerald-700 mt-0.5">
-                {summaryStats.controllableOpenCount}건
-              </div>
-            </div>
-            <span className="w-10 h-10 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700">
-              <Lightbulb className="w-5 h-5" />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setStatusTab('closed');
-              setCtrlFilter('ALL');
-            }}
-            className="text-left bg-white/95 rounded-2xl border-2 border-[#1f2328]/15 hover:border-stone-500 p-4 shadow-2xs transition-all cursor-pointer flex items-center justify-between"
-          >
-            <div>
-              <div className="text-xs font-extrabold text-stone-500">
-                종결 (해결 · 수용패스 · 자연해소)
-              </div>
-              <div className="text-2xl font-black text-[#1f2328] mt-0.5">
-                {summaryStats.closedCount}건
-                <span className="text-xs font-bold text-stone-400 ml-2">
-                  누적 재발 {summaryStats.totalOccurrences}회
-                </span>
-              </div>
-            </div>
-            <span className="w-10 h-10 rounded-full bg-stone-100 border border-stone-200 flex items-center justify-center text-stone-700">
-              <Flame className="w-5 h-5 text-[#b91c1c]" />
-            </span>
-          </button>
-        </section>
-
         {/* 상단 컨트롤 바: 상태 탭 / 통제가능성 필터 / 정렬 / 검색 / [버그 기록] */}
         <div className="bg-white/95 rounded-2xl border border-stone-200 shadow-2xs p-3.5 mb-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -298,8 +220,8 @@ export default function BugsPage() {
             <div className="inline-flex rounded-xl border border-[#1f2328] bg-white overflow-hidden">
               {(
                 [
-                  { key: 'open', label: `진행중 (${summaryStats.openCount})` },
-                  { key: 'closed', label: `종결 (${summaryStats.closedCount})` },
+                  { key: 'open', label: `진행중 (${tabCounts.openCount})` },
+                  { key: 'closed', label: `종결 (${tabCounts.closedCount})` },
                   { key: 'all', label: `전체 (${bugs.length})` },
                 ] as const
               ).map((t, idx) => (
