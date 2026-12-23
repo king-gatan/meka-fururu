@@ -59,30 +59,52 @@ function splitMarkdownBlocks(content: string): ContentBlock[] {
   return blocks;
 }
 
-/** 인라인 마크다운 (**굵게**, ==형광펜/빨간밑줄==, `코드`, *기울임*, [링크](url)) */
+/**
+ * 인라인 마크다운 렌더링
+ * - ==형광펜==
+ * - ***굵게+기울임***
+ * - **굵게**
+ * - *기울임*
+ * - `인라인 코드`, [링크](url)
+ * (형광펜과 굵게/기울임의 상호 중첩도 지원)
+ */
 function renderInline(text: string): React.ReactNode[] {
   const parts = text.split(
-    /(\*\*[^*]+\*\*|==[^=]+==|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*[^*\n]+\*)/g
+    /(==[^=\n]+==|\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*[^*\n]+\*)/g
   );
 
   return parts.map((part, idx) => {
-    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-      return (
-        <strong key={idx} className="font-bold text-[#111315]">
-          {part.slice(2, -2)}
-        </strong>
-      );
-    }
+    // 1. 형광펜 (==텍스트==)
     if (part.startsWith('==') && part.endsWith('==') && part.length > 4) {
       return (
         <mark
           key={idx}
-          className="bg-transparent text-[#b91c1c] font-bold underline decoration-[#dc2626] decoration-2 underline-offset-4 px-0.5"
+          className="bg-yellow-200/85 text-[#111315] px-1 py-0.5 rounded-sm box-decoration-clone"
         >
-          {part.slice(2, -2)}
+          {renderInline(part.slice(2, -2))}
         </mark>
       );
     }
+
+    // 2. 굵게 + 기울임 (***텍스트***)
+    if (part.startsWith('***') && part.endsWith('***') && part.length > 6) {
+      return (
+        <strong key={idx} className="font-bold text-[#111315]">
+          <em className="italic">{renderInline(part.slice(3, -3))}</em>
+        </strong>
+      );
+    }
+
+    // 3. 굵게 (**텍스트**)
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-bold text-[#111315]">
+          {renderInline(part.slice(2, -2))}
+        </strong>
+      );
+    }
+
+    // 4. 인라인 코드 (`코드`)
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
       return (
         <code
@@ -93,6 +115,8 @@ function renderInline(text: string): React.ReactNode[] {
         </code>
       );
     }
+
+    // 5. 하이퍼링크 ([텍스트](url))
     const linkMatch = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
     if (linkMatch) {
       return (
@@ -107,13 +131,16 @@ function renderInline(text: string): React.ReactNode[] {
         </a>
       );
     }
+
+    // 6. 기울임 (*텍스트*)
     if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
       return (
-        <em key={idx} className="italic text-neutral-600">
-          {part.slice(1, -1)}
+        <em key={idx} className="italic text-neutral-700">
+          {renderInline(part.slice(1, -1))}
         </em>
       );
     }
+
     return <span key={idx}>{part}</span>;
   });
 }

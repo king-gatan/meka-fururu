@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import {
   X,
   Plus,
@@ -12,6 +12,9 @@ import {
   Eye,
   Pencil,
   Pin,
+  Bold,
+  Italic,
+  Highlighter,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { BallpointPenIcon } from '@/components/study/BallpointPenIcon';
@@ -52,6 +55,7 @@ export default function StudyFormModal({
   onSaved,
 }: Props) {
   const isEdit = Boolean(initialNote);
+  const contentTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   // 핵심 항목
   const [title, setTitle] = useState(initialNote?.title || '');
@@ -70,7 +74,7 @@ export default function StudyFormModal({
   const [content, setContent] = useState(initialNote?.content || '');
   const [previewMode, setPreviewMode] = useState(false);
 
-  // 핵심 요점 (빨간 펜 메모)
+  // 핵심 요점
   const [keyTakeaways, setKeyTakeaways] = useState<string[]>(() =>
     initialNote && initialNote.key_takeaways.length > 0
       ? [...initialNote.key_takeaways]
@@ -131,6 +135,81 @@ export default function StudyFormModal({
     () => allNotes.filter((n) => n.id !== initialNote?.id),
     [allNotes, initialNote?.id]
   );
+
+  // 드래그한 텍스트에 인라인 마크다운 서식 적용/해제 (**, *, ***, ==)
+  const applyInlineFormat = (marker: string, placeholderText: string) => {
+    const el = contentTextareaRef.current;
+    if (!el) return;
+
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    const selected = content.slice(start, end);
+    const mLen = marker.length;
+
+    let nextValue = '';
+    let nextSelStart = start;
+    let nextSelEnd = end;
+
+    if (selected) {
+      // 이미 동일 기호로 감싸져 있으면 해제
+      if (
+        selected.length > mLen * 2 &&
+        selected.startsWith(marker) &&
+        selected.endsWith(marker)
+      ) {
+        const unwrapped = selected.slice(mLen, -mLen);
+        nextValue = content.slice(0, start) + unwrapped + content.slice(end);
+        nextSelStart = start;
+        nextSelEnd = start + unwrapped.length;
+      } else {
+        nextValue =
+          content.slice(0, start) +
+          marker +
+          selected +
+          marker +
+          content.slice(end);
+        nextSelStart = start + mLen;
+        nextSelEnd = end + mLen;
+      }
+    } else {
+      nextValue =
+        content.slice(0, start) +
+        marker +
+        placeholderText +
+        marker +
+        content.slice(end);
+      nextSelStart = start + mLen;
+      nextSelEnd = start + mLen + placeholderText.length;
+    }
+
+    setContent(nextValue);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(nextSelStart, nextSelEnd);
+    });
+  };
+
+  // 에디터 단축키 지원 (Ctrl/Cmd+B: 굵게, Ctrl/Cmd+I: 기울임, Ctrl/Cmd+Shift+B: 굵게+기울임, Ctrl/Cmd+Shift+H: 형광펜)
+  const handleContentKeyDown = (
+    e: React.KeyboardEvent<HTMLTextAreaElement>
+  ) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const key = e.key.toLowerCase();
+
+    if (key === 'b' && e.shiftKey) {
+      e.preventDefault();
+      applyInlineFormat('***', '굵게+기울임');
+    } else if (key === 'b') {
+      e.preventDefault();
+      applyInlineFormat('**', '굵게');
+    } else if (key === 'i') {
+      e.preventDefault();
+      applyInlineFormat('*', '기울임');
+    } else if (key === 'h' && e.shiftKey) {
+      e.preventDefault();
+      applyInlineFormat('==', '형광펜');
+    }
+  };
 
   const handleSetReviewOffset = (days: number) => {
     const base = todayStr || studyDate;
@@ -447,48 +526,87 @@ export default function StudyFormModal({
             </div>
           </div>
 
-          {/* 2. 학습 본문 (Markdown + 코드블록, 쓰기/미리보기 전환) */}
+          {/* 2. 학습 본문 (Markdown + 4종 서식 툴바 + 코드블록, 쓰기/미리보기 전환) */}
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <label className="text-xs font-extrabold text-[#1c1e21]">
-                  학습 본문 (Markdown · ```코드블록 · ==빨간밑줄== 지원) *
-                </label>
-              </div>
+              <label className="text-xs font-extrabold text-[#1c1e21]">
+                학습 본문 (**굵게** · *기울임* · ***굵게+기울임*** · ==형광펜== · ```코드블록) *
+              </label>
 
-              <div className="inline-flex rounded-lg border border-neutral-300 bg-white overflow-hidden text-[11px] font-extrabold">
-                <button
-                  type="button"
-                  onClick={() => setPreviewMode(false)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 cursor-pointer ${
-                    !previewMode
-                      ? 'bg-[#1c1e21] text-white'
-                      : 'text-neutral-600 hover:bg-neutral-100'
-                  }`}
-                >
-                  <Pencil className="w-3 h-3"/> 쓰기
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewMode(true)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 border-l border-neutral-300 cursor-pointer ${
-                    previewMode
-                      ? 'bg-[#1c1e21] text-white'
-                      : 'text-neutral-600 hover:bg-neutral-100'
-                  }`}
-                >
-                  <Eye className="w-3 h-3"/> 미리보기
-                </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {!previewMode && (
+                  <div className="inline-flex items-center rounded-lg border border-neutral-300 bg-white overflow-hidden text-[11px] font-extrabold">
+                    <button
+                      type="button"
+                      onClick={() => applyInlineFormat('**', '굵게')}
+                      className="inline-flex items-center gap-0.5 px-2 py-1 text-neutral-700 hover:bg-neutral-100 cursor-pointer"
+                      title="굵게 (**텍스트** · Ctrl+B)"
+                    >
+                      <Bold className="w-3.5 h-3.5"/>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => applyInlineFormat('*', '기울임')}
+                      className="inline-flex items-center gap-0.5 px-2 py-1 border-l border-neutral-200 text-neutral-700 hover:bg-neutral-100 cursor-pointer"
+                      title="기울임 (*텍스트* · Ctrl+I)"
+                    >
+                      <Italic className="w-3.5 h-3.5"/>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => applyInlineFormat('***', '굵게+기울임')}
+                      className="inline-flex items-center px-2 py-1 border-l border-neutral-200 text-neutral-700 hover:bg-neutral-100 cursor-pointer font-serif italic font-black"
+                      title="굵게+기울임 (***텍스트*** · Ctrl+Shift+B)"
+                    >
+                      BI
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => applyInlineFormat('==', '형광펜')}
+                      className="inline-flex items-center gap-1 px-2 py-1 border-l border-neutral-200 text-amber-800 bg-yellow-50 hover:bg-yellow-100 cursor-pointer"
+                      title="형광펜 (==텍스트== · Ctrl+Shift+H)"
+                    >
+                      <Highlighter className="w-3.5 h-3.5"/>
+                    </button>
+                  </div>
+                )}
+
+                <div className="inline-flex rounded-lg border border-neutral-300 bg-white overflow-hidden text-[11px] font-extrabold">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode(false)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 cursor-pointer ${
+                      !previewMode
+                        ? 'bg-[#1c1e21] text-white'
+                        : 'text-neutral-600 hover:bg-neutral-100'
+                    }`}
+                  >
+                    <Pencil className="w-3 h-3"/> 쓰기
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode(true)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 border-l border-neutral-300 cursor-pointer ${
+                      previewMode
+                        ? 'bg-[#1c1e21] text-white'
+                        : 'text-neutral-600 hover:bg-neutral-100'
+                    }`}
+                  >
+                    <Eye className="w-3 h-3"/> 미리보기
+                  </button>
+                </div>
               </div>
             </div>
 
             {!previewMode ? (
               <textarea
+                ref={contentTextareaRef}
                 rows={12}
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
+                onKeyDown={handleContentKeyDown}
                 placeholder={
-                  '## 핵심 개념\n- ==중요한 키워드==는 빨간 볼펜 밑줄로 강조됩니다.\n\n```sql\nCREATE INDEX idx_example ON table_name (col);\n```'
+                  '## 핵심 개념\n- **굵게**, *기울임*, ***굵게+기울임***, ==형광펜==으로 강조할 수 있습니다.\n\n```sql\nCREATE INDEX idx_example ON table_name (col);\n```'
                 }
                 required
                 className={`${fontClassName} w-full border border-neutral-300 bg-white rounded-xl p-4 text-sm leading-relaxed text-[#1c1e21] focus:border-[#1d4ed8] outline-none resize-y`}
@@ -509,7 +627,7 @@ export default function StudyFormModal({
             )}
           </div>
 
-          {/* 3. 빨간 볼펜 핵심 요점 (key_takeaways) */}
+          {/* 3. 핵심 요점 (key_takeaways) */}
           <div className="bg-white border border-red-200 rounded-xl p-4 space-y-2">
             <div className="flex items-center justify-between">
               <label className="text-xs font-extrabold text-[#b91c1c] flex items-center gap-1.5">

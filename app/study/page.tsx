@@ -336,8 +336,6 @@ export default function StudyPage() {
               <div>
                 <div className="flex items-center gap-2 text-[10px] font-mono tracking-[0.26em] uppercase font-bold text-neutral-500">
                   <span>BLANK NOTEBOOK</span>
-                  <span className="text-[#1d4ed8]">•</span>
-                  <span>3-COLOR PEN ARCHIVE</span>
                 </div>
                 <div className="flex items-center gap-2.5 mt-1">
                   <BallpointPenIcon className="w-9 h-9" />
@@ -801,39 +799,21 @@ export default function StudyPage() {
                 SHOWING {filteredNotes.length} / {notes.length} NOTES
               </span>
               <span>
-                Tip: 본문에서 ==강조할 문구==를 쓰면 빨간 볼펜 밑줄로 강조되고, ```언어 코드블록은 자동 구문 강조됩니다.
+                Tip: 본문에서 **굵게**, *기울임*, ***굵게+기울임***, ==형광펜==을 지원하며, ```언어 코드블록은 자동 구문 강조됩니다.
               </span>
             </footer>
           </div>
         </div>
       </div>
 
-    {/* 1. 무제 공책 상세 보기 모달 */}
+      {/* 1. 무제 공책 상세 보기 모달 */}
       {activeDetailNote && (
-        <StudyDetailModal
-          note={activeDetailNote}
-          childNotes={activeChildNotes}
-          fontClassName={studyFont.className}
-          isBusyAction={isDetailBusy}
-          onClose={handleCloseDetail}
-          onEdit={handleEditFromDetail}
-          onTogglePin={handleTogglePin}
-          onIncrementReview={handleIncrementReview}
-          onNavigateNote={handleNavigateNote}
-        />
+        <StudyDetailModal childNotes="{activeChildNotes}" fontClassName="{studyFont.className}" isBusyAction="{isDetailBusy}" note="{activeDetailNote}" onClose="{handleCloseDetail}" onEdit="{handleEditFromDetail}" onIncrementReview="{handleIncrementReview}" onNavigateNote="{handleNavigateNote}" onTogglePin="{handleTogglePin}"/>
       )}
 
-    {/* 2. 스터디 노트 작성 / 편집 / 삭제 모달 */}
+      {/* 2. 스터디 노트 작성 / 편집 / 삭제 모달 */}
       {formOpen && (
-        <StudyFormModal
-          initialNote={editingNote}
-          allNotes={notes}
-          typeSuggestions={typeSuggestions}
-          todayStr={todayStr}
-          fontClassName={studyFont.className}
-          onClose={handleCloseForm}
-          onSaved={handleSavedForm}
-        />
+        <StudyFormModal allNotes="{notes}" fontClassName="{studyFont.className}" initialNote="{editingNote}" onClose="{handleCloseForm}" onSaved="{handleSavedForm}" todayStr="{todayStr}" typeSuggestions="{typeSuggestions}"/>
       )}
     </main>
   );
