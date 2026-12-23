@@ -153,7 +153,7 @@ export function getLocalDateString(offsetDays = 0): string {
   return `${y}-${m}-${day}`;
 }
 
-/** 로컬(KST) 기준 현재 HH:MM 반환 */
+/** 로컬(KST) 기준 현재 24시간 HH:MM 반환 */
 export function getLocalTimeString(): string {
   const d = new Date();
   const hh = String(d.getHours()).padStart(2, '0');
@@ -167,7 +167,31 @@ export function formatTimeShort(timeStr: string | null): string {
   return timeStr.slice(0, 5);
 }
 
-/** YYYY-MM-DD -> '12월 21일 (월)' */
+/** 24시간제 HH:MM 검증 및 정규화 (00:00 ~ 23:59, 예: '9:30' -> '09:30') */
+export function normalize24HourTime(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return null;
+
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (
+    Number.isNaN(hour) ||
+    Number.isNaN(minute) ||
+    hour < 0 ||
+    hour > 23 ||
+    minute < 0 ||
+    minute > 59
+  ) {
+    return null;
+  }
+
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+/** YYYY-MM-DD -> '2026년 12월 21일 (월)' */
 export function formatKoreanDate(dateStr: string): string {
   const parts = dateStr.split('-').map(Number);
   if (parts.length !== 3 || parts.some(Number.isNaN)) return dateStr;

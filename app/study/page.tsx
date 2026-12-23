@@ -336,8 +336,6 @@ export default function StudyPage() {
               <div>
                 <div className="flex items-center gap-2 text-[10px] font-mono tracking-[0.26em] uppercase font-bold text-neutral-500">
                   <span>BLANK NOTEBOOK</span>
-                  <span className="text-[#1d4ed8]">•</span>
-                  <span>3-COLOR PEN ARCHIVE</span>
                 </div>
                 <div className="flex items-center gap-2.5 mt-1">
                   <BallpointPenIcon className="w-9 h-9" />
@@ -799,9 +797,6 @@ export default function StudyPage() {
             <footer className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-400">
               <span className="font-mono">
                 SHOWING {filteredNotes.length} / {notes.length} NOTES
-              </span>
-              <span>
-                Tip: 본문에서 **굵게**, __밑줄__, **__굵게+밑줄__**, ==형광펜==을 지원하며, ```언어 코드블록은 자동 구문 강조됩니다.
               </span>
             </footer>
           </div>

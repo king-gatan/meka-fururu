@@ -112,7 +112,13 @@ export default function MealsPage() {
     }
 
     if (!sugRes.error && sugRes.data) {
-      setSuggestions(sugRes.data as MenuSuggestion[]);
+      setSuggestions(
+        (sugRes.data as Record<string, unknown>[]).map((s) => ({
+          menu_item: String(s.menu_item || ''),
+          eat_count: Number(s.eat_count) || 0,
+          last_eaten_date: String(s.last_eaten_date || ''),
+        }))
+      );
     }
 
     setIsLoading(false);
@@ -121,6 +127,12 @@ export default function MealsPage() {
   useEffect(() => {
     fetchAllMealData();
   }, [fetchAllMealData]);
+
+  // 최소 2회 이상 먹은 자주 먹는 메뉴 목록
+  const frequentSuggestions = useMemo(
+    () => suggestions.filter((s) => s.eat_count >= 2),
+    [suggestions]
+  );
 
   // 필터링된 식단 목록
   const filteredMeals = useMemo(() => {
@@ -208,9 +220,9 @@ export default function MealsPage() {
       homeCount,
       outCount,
       homeRate,
-      topMenus: suggestions.slice(0, 4),
+      topMenus: frequentSuggestions.slice(0, 4),
     };
-  }, [meals, suggestions, todayStr]);
+  }, [meals, frequentSuggestions, todayStr]);
 
   // 캘린더 날짜 배열 계산
   const calendarGrid = useMemo(() => {
@@ -550,7 +562,7 @@ export default function MealsPage() {
                   </div>
                 </div>
 
-                {/* 자주 먹은 메뉴 빠른 검색 칩 */}
+                {/* 자주 먹은 메뉴 빠른 검색 칩 (2회 이상 먹은 메뉴만 표시) */}
                 {stats.topMenus.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                     <span className="font-bold text-stone-400 mr-0.5">

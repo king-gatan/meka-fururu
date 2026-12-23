@@ -29,6 +29,7 @@ import {
   getLocalDateString,
   getLocalTimeString,
   formatTimeShort,
+  normalize24HourTime,
   isValidFourDigitDate,
   makeSafeDeletedAt,
 } from '@/lib/mealTypes';
@@ -147,6 +148,33 @@ export default function MealFormModal({
     setMealDate(parts.join('-'));
   };
 
+  // 24시간제 식사 시각 입력 핸들러 (숫자 + 콜론만 허용, '2320' -> '23:20')
+  const handleTimeInputChange = (raw: string) => {
+    const cleaned = raw.replace(/[^0-9:]/g, '');
+    const colonIdx = cleaned.indexOf(':');
+
+    if (colonIdx !== -1) {
+      const hPart = cleaned.slice(0, colonIdx).replace(/:/g, '').slice(0, 2);
+      const mPart = cleaned.slice(colonIdx + 1).replace(/:/g, '').slice(0, 2);
+      setMealTime(`${hPart}:${mPart}`);
+      return;
+    }
+
+    const digits = cleaned.slice(0, 4);
+    if (digits.length > 2) {
+      setMealTime(`${digits.slice(0, 2)}:${digits.slice(2)}`);
+    } else {
+      setMealTime(digits);
+    }
+  };
+
+  const handleTimeBlur = () => {
+    const normalized = normalize24HourTime(mealTime);
+    if (normalized) {
+      setMealTime(normalized);
+    }
+  };
+
   // 메뉴 추가 (쉼표로 여러 개 한 번에 입력 지원)
   const addMenusFromString = (raw: string) => {
     const pieces = raw
@@ -182,8 +210,11 @@ export default function MealFormModal({
       .slice(0, 8);
   }, [menuInput, suggestions, menuItems]);
 
-  // 자주 먹는 메뉴 TOP 12 (이미 담긴 항목 제외 표시)
-  const topSuggestions = useMemo(() => suggestions.slice(0, 12), [suggestions]);
+  // 자주 먹는 메뉴 TOP 12 (최소 2회 이상 먹은 메뉴만 노출)
+  const topSuggestions = useMemo(
+    () => suggestions.filter((s) => s.eat_count >= 2).slice(0, 12),
+    [suggestions]
+  );
 
   // 식당 실시간 검색
   useEffect(() => {
@@ -265,6 +296,16 @@ export default function MealFormModal({
       return setErrorMsg('식사 날짜를 올바른 4자리 연도(YYYY-MM-DD)로 입력하세요.');
     }
 
+    let normalizedMealTime: string | null = null;
+    if (mealTime.trim()) {
+      normalizedMealTime = normalize24HourTime(mealTime);
+      if (!normalizedMealTime) {
+        return setErrorMsg(
+          '식사 시각은 24시간 형식(00:00~23:59)으로 입력하세요. (예: 23:20)'
+        );
+      }
+    }
+
     // 입력창에 타이핑만 해두고 Enter를 안 누른 메뉴까지 안전하게 합치기
     const pendingMenus = menuInput
       .split(',')
@@ -300,7 +341,7 @@ export default function MealFormModal({
 
     const payload = {
       meal_date: mealDate,
-      meal_time: mealTime.trim() ? mealTime.trim() : null,
+      meal_time: normalizedMealTime,
       meal_type: mealType,
       source_type: sourceType,
       menu_items: finalMenus,
@@ -446,11 +487,11 @@ export default function MealFormModal({
                 />
               </div>
 
-              {/* 식사 시각 */}
+              {/* 식사 시각 (24시간제 HH:MM 직접 입력) */}
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-[11px] font-extrabold text-[#6b4d32]">
-                    식사 시각 (선택)
+                    식사 시각 (24시간 · 선택)
                   </label>
                   <div className="flex items-center gap-2 text-[10px] font-extrabold text-[#8c5a2b]">
                     <button
@@ -472,9 +513,13 @@ export default function MealFormModal({
                   </div>
                 </div>
                 <input
-                  type="time"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={5}
                   value={mealTime}
-                  onChange={(e) => setMealTime(e.target.value)}
+                  onChange={(e) => handleTimeInputChange(e.target.value)}
+                  onBlur={handleTimeBlur}
+                  placeholder="예: 23:20"
                   className={`${inputCls} font-mono font-bold`}
                 />
               </div>
@@ -611,7 +656,7 @@ export default function MealFormModal({
               </button>
             </div>
 
-            {/* 자주 먹는 메뉴 원클릭 칩 */}
+            {/* 자주 먹는 메뉴 원클릭 칩 (2회 이상 먹은 메뉴만 표시) */}
             {topSuggestions.length > 0 && (
               <div className="pt-1 space-y-1.5">
                 <div className="inline-flex items-center gap-1 text-[11px] font-bold text-stone-500">
