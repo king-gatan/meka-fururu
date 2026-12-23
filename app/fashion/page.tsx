@@ -402,7 +402,7 @@ export default function FashionPage() {
                     BESPOKE WARDROBE · TAILOR&apos;S LEDGER
                   </div>
                   <h1 className="font-serif text-2xl sm:text-3xl font-bold tracking-wide text-[#fbf6ec] mt-0.5">
-                    테일러 옷장
+                    옷장 관리
                   </h1>
                 </div>
               </div>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { X, Plus, Minus, Sparkles, Loader2, AlertCircle } from 'lucide-react';
+import { X, Plus, Minus, Sparkles, Loader2, AlertCircle, Trash2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import {
   type LedgerAccount,
@@ -21,6 +21,7 @@ type Props = {
   initialTx?: LedgerTransaction | null;
   onClose: () => void;
   onSaved: () => void;
+  onDeleted?: () => void;
 };
 
 export default function TransactionModal({
@@ -30,6 +31,7 @@ export default function TransactionModal({
   initialTx,
   onClose,
   onSaved,
+  onDeleted,
 }: Props) {
   const isEdit = Boolean(initialTx);
 
@@ -87,6 +89,7 @@ export default function TransactionModal({
   );
 
   const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   const categoryMap = useMemo(() => {
@@ -135,6 +138,32 @@ export default function TransactionModal({
     }
   };
 
+  const handleDelete = async () => {
+    if (!isEdit || !initialTx) return;
+    const confirmed = window.confirm(
+      `[${initialTx.tx_date}] "${initialTx.title}" (${initialTx.amount.toLocaleString()}원) 내역을 삭제할까요?`
+    );
+    if (!confirmed) return;
+
+    setIsDeleting(true);
+    setErrorMsg('');
+
+    const { error } = await supabase
+      .from('ledger_transactions')
+      .delete()
+      .eq('id', initialTx.id);
+
+    setIsDeleting(false);
+
+    if (error) {
+      setErrorMsg(`삭제 실패: ${error.message}`);
+      return;
+    }
+
+    if (onDeleted) onDeleted();
+    else onSaved();
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
@@ -181,7 +210,9 @@ export default function TransactionModal({
     const hasSourceTable = Boolean(sourceTable.trim());
     const hasSourceId = Boolean(sourceId.trim());
     if (hasSourceTable !== hasSourceId) {
-      return setErrorMsg('외부 테이블 연동 시 source_table과 source_id를 모두 입력하거나 모두 비워야 합니다.');
+      return setErrorMsg(
+        '외부 테이블 연동 시 source_table과 source_id를 모두 입력하거나 모두 비워야 합니다.'
+      );
     }
 
     let parsedExtraMeta: Record<string, unknown> = {};
@@ -224,9 +255,10 @@ export default function TransactionModal({
     };
 
     setIsSaving(true);
-    const { error } = isEdit && initialTx
-      ? await supabase.from('ledger_transactions').update(payload).eq('id', initialTx.id)
-      : await supabase.from('ledger_transactions').insert(payload);
+    const { error } =
+      isEdit && initialTx
+        ? await supabase.from('ledger_transactions').update(payload).eq('id', initialTx.id)
+        : await supabase.from('ledger_transactions').insert(payload);
     setIsSaving(false);
 
     if (error) {
@@ -243,7 +275,7 @@ export default function TransactionModal({
         {/* 헤더 */}
         <div className="bg-[#1b4d5c] text-white px-5 py-4 flex items-center justify-between shrink-0">
           <h2 className="text-lg font-extrabold">
-            {isEdit ? '가계부 거래 상세 수정' : '가계부 거래 입력'}
+            {isEdit ? '가계부 거래 편집' : '가계부 거래 입력'}
           </h2>
           <button
             type="button"
@@ -294,6 +326,8 @@ export default function TransactionModal({
               </label>
               <input
                 type="date"
+                min="1900-01-01"
+                max="9999-12-31"
                 value={txDate}
                 onChange={(e) => setTxDate(e.target.value)}
                 required
@@ -358,7 +392,8 @@ export default function TransactionModal({
             ) : (
               <div>
                 <label className="block text-xs font-extrabold text-slate-600 mb-1">
-                  카테고리 (category_id){txType === 'EXPENSE' || txType === 'INCOME' ? ' *' : ' (선택)'}
+                  카테고리 (category_id)
+                  {txType === 'EXPENSE' || txType === 'INCOME' ? ' *' : ' (선택)'}
                 </label>
                 <select
                   value={categoryId}
@@ -496,6 +531,8 @@ export default function TransactionModal({
                   </label>
                   <input
                     type="date"
+                    min="1900-01-01"
+                    max="9999-12-31"
                     value={settledDate}
                     onChange={(e) => setSettledDate(e.target.value)}
                     className="w-full border border-slate-300 bg-white rounded-lg px-2.5 py-1.5 text-xs"
@@ -623,23 +660,44 @@ export default function TransactionModal({
             </div>
           )}
 
-          {/* 하단 제출 버튼 */}
-          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer"
-            >
-              취소
-            </button>
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="flex items-center gap-1.5 px-5 py-2 text-sm font-bold text-white bg-[#1b4d5c] hover:bg-[#133844] disabled:opacity-50 rounded-xl cursor-pointer shadow-sm"
-            >
-              {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
-              {isEdit ? '수정 저장' : '거래 등록'}
-            </button>
+          {/* 하단 버튼 (편집 모드 좌측 하단에 삭제 버튼 배치) */}
+          <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+            <div>
+              {isEdit && (
+                <button
+                  type="button"
+                  disabled={isDeleting || isSaving}
+                  onClick={handleDelete}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 disabled:opacity-50 rounded-xl cursor-pointer transition-colors"
+                >
+                  {isDeleting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-4 h-4" />
+                  )}
+                  삭제
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={isSaving || isDeleting}
+                className="px-4 py-2 text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 rounded-xl cursor-pointer"
+              >
+                취소
+              </button>
+              <button
+                type="submit"
+                disabled={isSaving || isDeleting}
+                className="flex items-center gap-1.5 px-5 py-2 text-sm font-bold text-white bg-[#1b4d5c] hover:bg-[#133844] disabled:opacity-50 rounded-xl cursor-pointer shadow-sm"
+              >
+                {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
+                {isEdit ? '수정 저장' : '거래 등록'}
+              </button>
+            </div>
           </div>
         </form>
       </div>

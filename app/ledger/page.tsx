@@ -8,10 +8,8 @@ import {
   ChevronRight,
   Plus,
   Pencil,
-  Trash2,
   Loader2,
   AlertCircle,
-  SlidersHorizontal,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import MechaOwlIcon from '@/components/MechaOwlIcon';
@@ -21,7 +19,6 @@ import {
   type LedgerAccount,
   type LedgerCategory,
   type LedgerTransaction,
-  type TxType,
   TX_TYPE_META,
   formatCategoryPath,
   getMonthDateRange,
@@ -29,22 +26,14 @@ import {
 } from '@/lib/ledgerTypes';
 
 type ActiveTab = 'ledger' | 'monthly' | 'yearly';
-type ActionMode = 'view' | 'edit' | 'delete';
-type EditableColumn =
-  | 'tx_date'
-  | 'tx_type'
-  | 'amount'
-  | 'category_id'
-  | 'merchant'
-  | 'title'
-  | 'memo';
+type TxFilter = 'ALL' | 'EXPENSE' | 'INCOME';
 
 export default function LedgerPage() {
   const [year, setYear] = useState<number | null>(null);
   const [month, setMonth] = useState<number | null>(null);
   const [todayStr, setTodayStr] = useState<string>('');
   const [activeTab, setActiveTab] = useState<ActiveTab>('ledger');
-  const [actionMode, setActionMode] = useState<ActionMode>('view');
+  const [txFilter, setTxFilter] = useState<TxFilter>('ALL');
 
   const [accounts, setAccounts] = useState<LedgerAccount[]>([]);
   const [categories, setCategories] = useState<LedgerCategory[]>([]);
@@ -56,16 +45,9 @@ export default function LedgerPage() {
   const [errorMsg, setErrorMsg] = useState('');
   const [toastMsg, setToastMsg] = useState('');
 
-  // 입력 / 상세 수정 모달 상태
+  // 입력 / 편집 모달 상태
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTargetTx, setModalTargetTx] = useState<LedgerTransaction | null>(null);
-
-  // 인라인 셀 편집 상태
-  const [editingCell, setEditingCell] = useState<{
-    id: string;
-    col: EditableColumn;
-  } | null>(null);
-  const [editDraft, setEditDraft] = useState('');
 
   // 클라이언트 마운트 시점에만 현재 연·월·오늘 날짜 계산
   useEffect(() => {
@@ -194,17 +176,9 @@ export default function LedgerPage() {
     fetchTransactions();
   }, [fetchTransactions]);
 
-  // 탭 변경 시 편집/제거 모드 해제
-  const handleTabChange = (nextTab: ActiveTab) => {
-    setActiveTab(nextTab);
-    setActionMode('view');
-    setEditingCell(null);
-  };
-
   // 이전/다음 기간 이동
   const handleMovePeriod = (delta: -1 | 1) => {
     if (year === null || month === null) return;
-    setEditingCell(null);
     if (activeTab === 'yearly') {
       setYear((y) => (y ?? 0) + delta);
     } else {
@@ -222,112 +196,18 @@ export default function LedgerPage() {
     }
   };
 
-  // 인라인 셀 편집 시작
-  const startCellEdit = (tx: LedgerTransaction, col: EditableColumn) => {
-    if (actionMode !== 'edit') return;
-
-    // 이체 행의 카테고리는 수정 불가 (DB 제약조건: category_id IS NULL)
-    if (col === 'category_id' && tx.tx_type === 'TRANSFER') {
-      setToastMsg(
-        '이체(TRANSFER) 거래는 카테고리를 지정할 수 없습니다. 상세 수정 버튼을 이용하세요.'
-      );
-      return;
+  // 전체 / 지출 / 수입 필터 적용
+  const filteredTransactions = useMemo(() => {
+    if (txFilter === 'EXPENSE') {
+      return transactions.filter((t) => t.tx_type === 'EXPENSE');
     }
-
-    setEditingCell({ id: tx.id, col });
-    if (col === 'amount') setEditDraft(String(tx.amount));
-    else if (col === 'category_id') setEditDraft(tx.category_id || '');
-    else setEditDraft(String(tx[col] ?? ''));
-  };
-
-  // 인라인 셀 편집 저장
-  const commitCellEdit = async (tx: LedgerTransaction, col: EditableColumn) => {
-    setEditingCell(null);
-    setErrorMsg('');
-
-    let updatePayload: Record<string, unknown> = {};
-
-    if (col === 'amount') {
-      const parsed = parseInt(editDraft.replace(/,/g, ''), 10);
-      if (Number.isNaN(parsed) || parsed === tx.amount) return;
-      if (tx.tx_type !== 'ADJUSTMENT' && parsed <= 0) {
-        setErrorMsg('금액은 0보다 큰 양수여야 합니다.');
-        return;
-      }
-      if (tx.tx_type === 'ADJUSTMENT' && parsed === 0) {
-        setErrorMsg('잔액보정 금액은 0이 될 수 없습니다.');
-        return;
-      }
-      updatePayload = { amount: parsed };
-    } else if (col === 'tx_type') {
-      const nextType = editDraft as TxType;
-      if (nextType === tx.tx_type) return;
-      if (nextType === 'TRANSFER' || tx.tx_type === 'TRANSFER') {
-        // 이체 전환은 to_account_id / category_id 동시 변경이 필요하므로 상세 모달로 안내
-        setModalTargetTx({ ...tx, tx_type: nextType });
-        setModalOpen(true);
-        return;
-      }
-      if ((nextType === 'EXPENSE' || nextType === 'INCOME') && !tx.category_id) {
-        setModalTargetTx({ ...tx, tx_type: nextType });
-        setModalOpen(true);
-        return;
-      }
-      updatePayload = { tx_type: nextType };
-    } else if (col === 'category_id') {
-      const nextCat = editDraft || null;
-      if (nextCat === tx.category_id) return;
-      if ((tx.tx_type === 'EXPENSE' || tx.tx_type === 'INCOME') && !nextCat) {
-        setErrorMsg('지출/수입 거래의 카테고리는 비울 수 없습니다.');
-        return;
-      }
-      updatePayload = { category_id: nextCat };
-    } else if (col === 'title' || col === 'tx_date') {
-      const trimmed = editDraft.trim();
-      if (!trimmed || trimmed === tx[col]) return;
-      updatePayload = { [col]: trimmed };
-    } else {
-      const trimmed = editDraft.trim() || null;
-      if (trimmed === (tx[col] ?? null)) return;
-      updatePayload = { [col]: trimmed };
+    if (txFilter === 'INCOME') {
+      return transactions.filter((t) => t.tx_type === 'INCOME');
     }
+    return transactions;
+  }, [transactions, txFilter]);
 
-    const { error } = await supabase
-      .from('ledger_transactions')
-      .update(updatePayload)
-      .eq('id', tx.id);
-
-    if (error) {
-      setErrorMsg(`수정 실패: ${error.message}`);
-      return;
-    }
-
-    setTransactions((prev) =>
-      prev.map((row) => (row.id === tx.id ? { ...row, ...updatePayload } : row))
-    );
-    setToastMsg('셀 수정이 반영되었습니다.');
-  };
-
-  // 행 삭제
-  const handleDeleteRow = async (tx: LedgerTransaction) => {
-    if (actionMode !== 'delete') return;
-    const confirmed = window.confirm(
-      `[${tx.tx_date}] "${tx.title}" (${tx.amount.toLocaleString()}원) 내역을 삭제할까요?`
-    );
-    if (!confirmed) return;
-
-    const { error } = await supabase.from('ledger_transactions').delete().eq('id', tx.id);
-
-    if (error) {
-      setErrorMsg(`삭제 실패: ${error.message}`);
-      return;
-    }
-
-    setTransactions((prev) => prev.filter((r) => r.id !== tx.id));
-    setToastMsg(`"${tx.title}" 거래가 삭제되었습니다.`);
-  };
-
-  // 가계부 탭 상단 미니 요약 (수입 / 순지출 / 수지)
+  // 가계부 탭 상단 미니 요약 (해당 월 전체 기준 수입 / 순지출 / 수지)
   const monthQuickSummary = useMemo(() => {
     let income = 0;
     let expense = 0;
@@ -386,23 +266,17 @@ export default function LedgerPage() {
               가계부
             </h1>
           </div>
-          <div className="justify-self-end text-xs font-bold text-slate-500">
-            {isMetaLoading
-              ? '로딩 중...'
-              : `계좌 ${accounts.length} · 카테고리 ${categories.length}`}
-          </div>
+          <div className="justify-self-end" />
         </header>
 
-        {/* 컨트롤 바: [입력/편집/제거] --- [< 2026년 12월 >] --- [가계부/월간 통계/연간 통계] */}
+        {/* 컨트롤 바: [입력 + 전체/지출/수입 필터] --- [< 2026년 12월 >] --- [가계부/월간 통계/연간 통계] */}
         <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
-          {/* 좌측: CRUD 버튼 (가계부 탭에서만 활성화) */}
-          <div className="flex items-center gap-2">
+          {/* 좌측: 입력 버튼 + 전체/지출/수입 단일 선택 필터 */}
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               disabled={!isLedgerTab || !isPeriodReady}
               onClick={() => {
-                setActionMode('view');
-                setEditingCell(null);
                 setModalTargetTx(null);
                 setModalOpen(true);
               }}
@@ -411,37 +285,38 @@ export default function LedgerPage() {
               <Plus className="w-4 h-4" /> 입력
             </button>
 
-            <button
-              type="button"
-              disabled={!isLedgerTab || !isPeriodReady}
-              onClick={() => {
-                setEditingCell(null);
-                setActionMode((prev) => (prev === 'edit' ? 'view' : 'edit'));
-              }}
-              className={`flex items-center gap-1.5 px-4 py-2 text-sm font-extrabold rounded-xl border transition-colors disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer ${
-                actionMode === 'edit'
-                  ? 'bg-amber-500 text-white border-amber-600 shadow-sm'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            <div
+              role="radiogroup"
+              aria-label="거래 유형 필터"
+              className={`inline-flex rounded-xl bg-[#eae5dc] p-1 border border-[#dcd5c9] transition-opacity ${
+                !isLedgerTab || !isPeriodReady ? 'opacity-35 pointer-events-none' : ''
               }`}
             >
-              <Pencil className="w-3.5 h-3.5" /> 편집
-            </button>
-
-            <button
-              type="button"
-              disabled={!isLedgerTab || !isPeriodReady}
-              onClick={() => {
-                setEditingCell(null);
-                setActionMode((prev) => (prev === 'delete' ? 'view' : 'delete'));
-              }}
-              className={`flex items-center gap-1.5 px-4 py-2 text-sm font-extrabold rounded-xl border transition-colors disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer ${
-                actionMode === 'delete'
-                  ? 'bg-rose-600 text-white border-rose-700 shadow-sm'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              <Trash2 className="w-3.5 h-3.5" /> 제거
-            </button>
+              {(
+                [
+                  { key: 'ALL', label: '전체', activeClass: 'bg-white text-[#1b4d5c] shadow-sm' },
+                  { key: 'EXPENSE', label: '지출만', activeClass: 'bg-white text-rose-600 shadow-sm' },
+                  { key: 'INCOME', label: '수입만', activeClass: 'bg-white text-emerald-700 shadow-sm' },
+                ] as const
+              ).map((opt) => {
+                const isSelected = txFilter === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    disabled={!isLedgerTab || !isPeriodReady}
+                    onClick={() => setTxFilter(opt.key)}
+                    className={`px-3.5 py-1.5 text-xs sm:text-sm font-extrabold rounded-lg transition-all cursor-pointer ${
+                      isSelected ? opt.activeClass : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* 중앙: 기간 이동 화살표 */}
@@ -481,7 +356,7 @@ export default function LedgerPage() {
               <button
                 key={tab.key}
                 type="button"
-                onClick={() => handleTabChange(tab.key)}
+                onClick={() => setActiveTab(tab.key)}
                 className={`px-4 py-1.5 text-sm font-extrabold rounded-lg transition-all cursor-pointer ${
                   activeTab === tab.key
                     ? 'bg-white text-[#1b4d5c] shadow-sm'
@@ -494,33 +369,7 @@ export default function LedgerPage() {
           </div>
         </div>
 
-        {/* 모드 안내 배너 & 상태/에러 메시지 */}
-        {isLedgerTab && actionMode !== 'view' && (
-          <div
-            className={`mb-3 px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-between ${
-              actionMode === 'edit'
-                ? 'bg-amber-50 border border-amber-200 text-amber-800'
-                : 'bg-rose-50 border border-rose-200 text-rose-800'
-            }`}
-          >
-            <span>
-              {actionMode === 'edit'
-                ? '편집 모드: 수정할 셀을 클릭해 값을 변경하세요. (계좌·외화·이체 수정은 우측 상세 버튼을 클릭)'
-                : '제거 모드: 삭제할 거래 행을 클릭하면 확인 후 즉시 삭제됩니다.'}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setActionMode('view');
-                setEditingCell(null);
-              }}
-              className="underline cursor-pointer"
-            >
-              모드 종료
-            </button>
-          </div>
-        )}
-
+        {/* 에러 / 토스트 메시지 */}
         {errorMsg && (
           <div className="mb-3 flex items-center gap-2 bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold px-4 py-3 rounded-xl">
             <AlertCircle className="w-4 h-4 shrink-0" />
@@ -543,7 +392,7 @@ export default function LedgerPage() {
 
         {/* 메인 콘텐츠 패널 */}
         <section className="relative">
-          {(isDataLoading || !isPeriodReady) && (
+          {(isMetaLoading || isDataLoading || !isPeriodReady) && (
             <div className="absolute inset-0 bg-white/60 backdrop-blur-[1px] z-10 rounded-2xl flex items-center justify-center gap-2 text-sm font-extrabold text-[#1b4d5c]">
               <Loader2 className="w-5 h-5 animate-spin" /> 데이터를 불러오는 중...
             </div>
@@ -553,7 +402,13 @@ export default function LedgerPage() {
             <div className="bg-white rounded-2xl border border-[#e3ddd2] shadow-sm overflow-hidden">
               {/* 월간 빠른 합계 바 */}
               <div className="bg-[#faf8f4] border-b border-[#e8e2d7] px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs font-bold">
-                <span className="text-slate-500">총 {transactions.length}건</span>
+                <span className="text-slate-500">
+                  {txFilter === 'ALL'
+                    ? `총 ${transactions.length}건`
+                    : `${txFilter === 'EXPENSE' ? '지출' : '수입'} ${
+                        filteredTransactions.length
+                      }건 (전체 ${transactions.length}건)`}
+                </span>
                 <div className="flex flex-wrap items-center gap-4">
                   <span className="text-emerald-700">
                     수입 +{monthQuickSummary.income.toLocaleString()}원
@@ -570,7 +425,7 @@ export default function LedgerPage() {
 
               {/* 가계부 원장 테이블 */}
               <div className="overflow-x-auto">
-                <table className="w-full border-collapse min-w-[920px] text-sm">
+                <table className="w-full border-collapse min-w-[960px] text-sm">
                   <thead>
                     <tr className="bg-[#1b4d5c] text-white text-left text-xs uppercase tracking-wider">
                       <th className="px-4 py-3.5 font-extrabold w-32">거래일</th>
@@ -580,39 +435,27 @@ export default function LedgerPage() {
                       <th className="px-4 py-3.5 font-extrabold w-40">거래처</th>
                       <th className="px-4 py-3.5 font-extrabold">내용</th>
                       <th className="px-4 py-3.5 font-extrabold w-52">메모</th>
-                      {actionMode === 'edit' && (
-                        <th className="px-3 py-3.5 font-extrabold w-16 text-center">상세</th>
-                      )}
+                      <th className="px-3 py-3.5 font-extrabold w-16 text-center">편집</th>
                     </tr>
                   </thead>
 
                   <tbody className="divide-y divide-slate-100">
-                    {transactions.length === 0 ? (
+                    {filteredTransactions.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={actionMode === 'edit' ? 8 : 7}
+                          colSpan={8}
                           className="py-16 text-center text-slate-400 font-bold"
                         >
-                          {periodLabel}에 등록된 거래 내역이 없습니다. 좌측 상단 [입력] 버튼으로 추가해 보세요.
+                          {transactions.length === 0
+                            ? `${periodLabel}에 등록된 거래 내역이 없습니다. 좌측 상단 [입력] 버튼으로 추가해 보세요.`
+                            : `${periodLabel}에 해당하는 ${
+                                txFilter === 'EXPENSE' ? '지출' : '수입'
+                              } 내역이 없습니다.`}
                         </td>
                       </tr>
                     ) : (
-                      transactions.map((tx) => {
+                      filteredTransactions.map((tx) => {
                         const typeMeta = TX_TYPE_META[tx.tx_type];
-                        const isEditing = (col: EditableColumn) =>
-                          editingCell?.id === tx.id && editingCell.col === col;
-
-                        const cellHoverClass =
-                          actionMode === 'edit' ? 'cursor-pointer hover:bg-amber-50/70' : '';
-
-                        const rowCategories = categories.filter((c) => {
-                          if (!c.is_active && c.id !== tx.category_id) return false;
-                          if (tx.tx_type === 'EXPENSE' || tx.tx_type === 'REFUND') {
-                            return c.tx_type === 'EXPENSE';
-                          }
-                          if (tx.tx_type === 'INCOME') return c.tx_type === 'INCOME';
-                          return true;
-                        });
 
                         const transferLabel =
                           tx.tx_type === 'TRANSFER'
@@ -626,68 +469,25 @@ export default function LedgerPage() {
                         return (
                           <tr
                             key={tx.id}
-                            onClick={() => actionMode === 'delete' && handleDeleteRow(tx)}
-                            className={`transition-colors ${
-                              actionMode === 'delete'
-                                ? 'cursor-pointer hover:bg-rose-50'
-                                : 'hover:bg-[#faf8f4]'
-                            }`}
+                            className="hover:bg-[#faf8f4] transition-colors"
                           >
                             {/* 1. 거래일 */}
-                            <td
-                              onClick={() => startCellEdit(tx, 'tx_date')}
-                              className={`px-4 py-3 font-mono text-xs font-bold text-slate-700 whitespace-nowrap ${cellHoverClass}`}
-                            >
-                              {isEditing('tx_date') ? (
-                                <input
-                                  type="date"
-                                  autoFocus
-                                  value={editDraft}
-                                  onChange={(e) => setEditDraft(e.target.value)}
-                                  onBlur={() => commitCellEdit(tx, 'tx_date')}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') commitCellEdit(tx, 'tx_date');
-                                    if (e.key === 'Escape') setEditingCell(null);
-                                  }}
-                                  className="w-full border border-amber-400 rounded px-1.5 py-1 bg-white text-xs"
-                                />
-                              ) : (
-                                tx.tx_date
-                              )}
+                            <td className="px-4 py-3 font-mono text-xs font-bold text-slate-700 whitespace-nowrap">
+                              {tx.tx_date}
                             </td>
 
                             {/* 2. 타입 */}
-                            <td
-                              onClick={() => startCellEdit(tx, 'tx_type')}
-                              className={`px-3 py-3 text-center whitespace-nowrap ${cellHoverClass}`}
-                            >
-                              {isEditing('tx_type') ? (
-                                <select
-                                  autoFocus
-                                  value={editDraft}
-                                  onChange={(e) => setEditDraft(e.target.value)}
-                                  onBlur={() => commitCellEdit(tx, 'tx_type')}
-                                  className="w-full border border-amber-400 rounded px-1 py-1 bg-white text-xs font-bold"
-                                >
-                                  {(Object.keys(TX_TYPE_META) as TxType[]).map((t) => (
-                                    <option key={t} value={t}>
-                                      {TX_TYPE_META[t].label}
-                                    </option>
-                                  ))}
-                                </select>
-                              ) : (
-                                <span
-                                  className={`inline-block px-2.5 py-0.5 text-[11px] font-extrabold rounded-full border ${typeMeta.badgeClass}`}
-                                >
-                                  {typeMeta.label}
-                                </span>
-                              )}
+                            <td className="px-3 py-3 text-center whitespace-nowrap">
+                              <span
+                                className={`inline-block px-2.5 py-0.5 text-[11px] font-extrabold rounded-full border ${typeMeta.badgeClass}`}
+                              >
+                                {typeMeta.label}
+                              </span>
                             </td>
 
                             {/* 3. 금액 */}
                             <td
-                              onClick={() => startCellEdit(tx, 'amount')}
-                              className={`px-4 py-3 text-right font-extrabold whitespace-nowrap ${cellHoverClass} ${
+                              className={`px-4 py-3 text-right font-extrabold whitespace-nowrap ${
                                 tx.tx_type === 'INCOME' || tx.tx_type === 'REFUND'
                                   ? 'text-emerald-700'
                                   : tx.tx_type === 'EXPENSE'
@@ -695,160 +495,69 @@ export default function LedgerPage() {
                                   : 'text-slate-700'
                               }`}
                             >
-                              {isEditing('amount') ? (
-                                <input
-                                  type="number"
-                                  autoFocus
-                                  value={editDraft}
-                                  onChange={(e) => setEditDraft(e.target.value)}
-                                  onBlur={() => commitCellEdit(tx, 'amount')}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') commitCellEdit(tx, 'amount');
-                                    if (e.key === 'Escape') setEditingCell(null);
-                                  }}
-                                  className="w-full border border-amber-400 rounded px-2 py-1 bg-white text-right text-xs text-slate-900"
-                                />
-                              ) : (
-                                <>
-                                  {tx.tx_type === 'EXPENSE'
-                                    ? '-'
-                                    : tx.tx_type === 'INCOME'
-                                    ? '+'
-                                    : ''}
-                                  {tx.amount.toLocaleString()}원
-                                </>
-                              )}
+                              {tx.tx_type === 'EXPENSE'
+                                ? '-'
+                                : tx.tx_type === 'INCOME'
+                                ? '+'
+                                : ''}
+                              {tx.amount.toLocaleString()}원
                             </td>
 
                             {/* 4. 카테고리 (이체 시 출금→입금 계좌 표시) */}
-                            <td
-                              onClick={() => startCellEdit(tx, 'category_id')}
-                              className={`px-4 py-3 text-xs font-bold text-slate-700 ${cellHoverClass}`}
-                            >
-                              {isEditing('category_id') ? (
-                                <select
-                                  autoFocus
-                                  value={editDraft}
-                                  onChange={(e) => setEditDraft(e.target.value)}
-                                  onBlur={() => commitCellEdit(tx, 'category_id')}
-                                  className="w-full border border-amber-400 rounded px-1.5 py-1 bg-white text-xs"
-                                >
-                                  {(tx.tx_type === 'REFUND' || tx.tx_type === 'ADJUSTMENT') && (
-                                    <option value="">미지정</option>
-                                  )}
-                                  {rowCategories.map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                      {formatCategoryPath(c.id, categoryMap)}
-                                    </option>
-                                  ))}
-                                </select>
-                              ) : transferLabel ? (
-                                <span className="text-indigo-600 font-bold">{transferLabel}</span>
+                            <td className="px-4 py-3 text-xs font-bold text-slate-700">
+                              {transferLabel ? (
+                                <span className="text-indigo-600 font-bold">
+                                  {transferLabel}
+                                </span>
                               ) : (
                                 formatCategoryPath(tx.category_id, categoryMap)
                               )}
                             </td>
 
                             {/* 5. 거래처 */}
-                            <td
-                              onClick={() => startCellEdit(tx, 'merchant')}
-                              className={`px-4 py-3 text-xs font-semibold text-slate-600 ${cellHoverClass}`}
-                            >
-                              {isEditing('merchant') ? (
-                                <input
-                                  type="text"
-                                  autoFocus
-                                  value={editDraft}
-                                  onChange={(e) => setEditDraft(e.target.value)}
-                                  onBlur={() => commitCellEdit(tx, 'merchant')}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') commitCellEdit(tx, 'merchant');
-                                    if (e.key === 'Escape') setEditingCell(null);
-                                  }}
-                                  className="w-full border border-amber-400 rounded px-2 py-1 bg-white text-xs"
-                                />
-                              ) : (
-                                tx.merchant || <span className="text-slate-300">-</span>
-                              )}
+                            <td className="px-4 py-3 text-xs font-semibold text-slate-600">
+                              {tx.merchant || <span className="text-slate-300">-</span>}
                             </td>
 
                             {/* 6. 내용 */}
-                            <td
-                              onClick={() => startCellEdit(tx, 'title')}
-                              className={`px-4 py-3 font-bold text-slate-900 ${cellHoverClass}`}
-                            >
-                              {isEditing('title') ? (
-                                <input
-                                  type="text"
-                                  autoFocus
-                                  value={editDraft}
-                                  onChange={(e) => setEditDraft(e.target.value)}
-                                  onBlur={() => commitCellEdit(tx, 'title')}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') commitCellEdit(tx, 'title');
-                                    if (e.key === 'Escape') setEditingCell(null);
-                                  }}
-                                  className="w-full border border-amber-400 rounded px-2 py-1 bg-white text-xs"
-                                />
-                              ) : (
-                                <div>
-                                  <span>{tx.title}</span>
-                                  {tx.tags && tx.tags.length > 0 && (
-                                    <div className="mt-1 flex flex-wrap gap-1">
-                                      {tx.tags.map((tag) => (
-                                        <span
-                                          key={tag}
-                                          className="text-[10px] font-bold bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded"
-                                        >
-                                          #{tag}
-                                        </span>
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-                              )}
+                            <td className="px-4 py-3 font-bold text-slate-900">
+                              <div>
+                                <span>{tx.title}</span>
+                                {tx.tags && tx.tags.length > 0 && (
+                                  <div className="mt-1 flex flex-wrap gap-1">
+                                    {tx.tags.map((tag) => (
+                                      <span
+                                        key={tag}
+                                        className="text-[10px] font-bold bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded"
+                                      >
+                                        #{tag}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
                             </td>
 
                             {/* 7. 메모 */}
-                            <td
-                              onClick={() => startCellEdit(tx, 'memo')}
-                              className={`px-4 py-3 text-xs text-slate-500 ${cellHoverClass}`}
-                            >
-                              {isEditing('memo') ? (
-                                <input
-                                  type="text"
-                                  autoFocus
-                                  value={editDraft}
-                                  onChange={(e) => setEditDraft(e.target.value)}
-                                  onBlur={() => commitCellEdit(tx, 'memo')}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') commitCellEdit(tx, 'memo');
-                                    if (e.key === 'Escape') setEditingCell(null);
-                                  }}
-                                  className="w-full border border-amber-400 rounded px-2 py-1 bg-white text-xs"
-                                />
-                              ) : (
-                                tx.memo || <span className="text-slate-300">-</span>
-                              )}
+                            <td className="px-4 py-3 text-xs text-slate-500">
+                              {tx.memo || <span className="text-slate-300">-</span>}
                             </td>
 
-                            {/* 편집 모드 시 상세 수정 모달 호출 버튼 */}
-                            {actionMode === 'edit' && (
-                              <td className="px-3 py-3 text-center">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setModalTargetTx(tx);
-                                    setModalOpen(true);
-                                  }}
-                                  className="p-1.5 rounded-lg bg-slate-100 hover:bg-[#1b4d5c] hover:text-white text-slate-600 transition-colors cursor-pointer"
-                                  title="계좌·외화·태그 등 상세 수정"
-                                >
-                                  <SlidersHorizontal className="w-3.5 h-3.5" />
-                                </button>
-                              </td>
-                            )}
+                            {/* 8. 행별 편집 버튼 */}
+                            <td className="px-3 py-3 text-center">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setModalTargetTx(tx);
+                                  setModalOpen(true);
+                                }}
+                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-[#1b4d5c] hover:text-white text-slate-600 transition-colors cursor-pointer"
+                                title="거래 편집 / 삭제"
+                                aria-label="거래 편집"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
                           </tr>
                         );
                       })
@@ -870,7 +579,7 @@ export default function LedgerPage() {
         </section>
       </div>
 
-      {/* 거래 입력 / 상세 수정 팝업 모달 */}
+      {/* 거래 입력 / 편집 / 삭제 팝업 모달 */}
       {modalOpen && (
         <TransactionModal
           accounts={accounts}
@@ -882,11 +591,19 @@ export default function LedgerPage() {
             setModalTargetTx(null);
           }}
           onSaved={() => {
+            const wasEdit = Boolean(modalTargetTx);
             setModalOpen(false);
             setModalTargetTx(null);
             setToastMsg(
-              modalTargetTx ? '거래 상세 정보가 수정되었습니다.' : '새 거래가 등록되었습니다.'
+              wasEdit ? '거래 정보가 수정되었습니다.' : '새 거래가 등록되었습니다.'
             );
+            fetchTransactions();
+          }}
+          onDeleted={() => {
+            const deletedTitle = modalTargetTx?.title || '선택한';
+            setModalOpen(false);
+            setModalTargetTx(null);
+            setToastMsg(`"${deletedTitle}" 거래가 삭제되었습니다.`);
             fetchTransactions();
           }}
         />
