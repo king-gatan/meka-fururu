@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { Fragment, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -17,6 +17,8 @@ import {
   Loader2,
   AlertCircle,
   Calendar as CalendarIcon,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import MechaOwlIcon from '@/components/MechaOwlIcon';
@@ -37,6 +39,7 @@ import {
   formatWeekRangeHint,
   getKoreanWeekday,
   doesRoutineMatchDate,
+  formatPriorityLabel,
   sortPlannerItems,
 } from '@/lib/plannerTypes';
 
@@ -74,6 +77,9 @@ export default function PlannerPage() {
   const [routines, setRoutines] = useState<PlannerRoutine[]>([]);
   const [parentCandidates, setParentCandidates] = useState<PlannerItem[]>([]);
   const [overdueCount, setOverdueCount] = useState<number>(0);
+
+  // 과거 날짜에서 미완료 루틴 숨기기 토글
+  const [hideIncompleteRoutines, setHideIncompleteRoutines] = useState<boolean>(false);
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isWorking, setIsWorking] = useState<boolean>(false);
@@ -134,7 +140,7 @@ export default function PlannerPage() {
         .from('planner_routines')
         .select('*')
         .order('is_active', { ascending: false })
-        .order('priority_rank', { ascending: true })
+        .order('plan_time', { ascending: true, nullsFirst: false })
         .order('created_at', { ascending: true }),
       supabase
         .from('planner')
@@ -212,7 +218,7 @@ export default function PlannerPage() {
               plan_date: targetAnchoredDate,
               plan_time: r.plan_time,
               priority_type: 'ROUTINE' as const,
-              priority_rank: r.priority_rank || 1,
+              priority_rank: 1,
               is_completed: false,
               tags: r.tags || [],
             }));
@@ -382,7 +388,7 @@ export default function PlannerPage() {
     }
   };
 
-  // 7. 우선순위 빠른 선택 (타입 변경 시 해당 타입의 마지막 순번 + 1 자동 배정)
+  // 7. 우선순위 빠른 선택 (ROUTINE은 순번 미사용, 일반 타입은 마지막 순번 + 1 자동 배정)
   const handleQuickPriorityChange = async (
     item: PlannerItem,
     nextType: PriorityType
@@ -392,11 +398,14 @@ export default function PlannerPage() {
 
     const oldType = item.priority_type;
 
-    const targetSiblings = items.filter(
-      (x) => x.id !== item.id && x.priority_type === nextType
-    );
-    const nextRank =
-      targetSiblings.reduce((max, x) => Math.max(max, x.priority_rank), 0) + 1;
+    let nextRank = 1;
+    if (nextType !== 'ROUTINE') {
+      const targetSiblings = items.filter(
+        (x) => x.id !== item.id && x.priority_type === nextType
+      );
+      nextRank =
+        targetSiblings.reduce((max, x) => Math.max(max, x.priority_rank), 0) + 1;
+    }
 
     const updates: Array<{
       id: string;
@@ -404,7 +413,7 @@ export default function PlannerPage() {
       priority_rank: number;
     }> = [{ id: item.id, priority_type: nextType, priority_rank: nextRank }];
 
-    if (oldType !== null) {
+    if (oldType !== null && oldType !== 'ROUTINE') {
       const remainingOld = items
         .filter((x) => x.id !== item.id && x.priority_type === oldType)
         .sort((a, b) => a.priority_rank - b.priority_rank);
@@ -444,6 +453,61 @@ export default function PlannerPage() {
     }
   };
 
+  // 드래그 결과 사전 계산 (미리보기 배지와 실제 드롭 결과를 100% 일치시킴)
+  const computeReorderedItems = useCallback(
+    (sourceId: string, targetId: string, position: 'before' | 'after') => {
+      if (!sourceId || sourceId === targetId) return null;
+
+      const sourceItem = items.find((i) => i.id === sourceId);
+      const targetItem = items.find((i) => i.id === targetId);
+      if (!sourceItem || !targetItem) return null;
+
+      const newType = targetItem.priority_type;
+
+      const withoutSource = items.filter((i) => i.id !== sourceId);
+      const targetIdx = withoutSource.findIndex((i) => i.id === targetId);
+      if (targetIdx === -1) return null;
+
+      const insertIdx = position === 'before' ? targetIdx : targetIdx + 1;
+      const movedItem: PlannerItem = { ...sourceItem, priority_type: newType };
+      const reordered = [
+        ...withoutSource.slice(0, insertIdx),
+        movedItem,
+        ...withoutSource.slice(insertIdx),
+      ];
+
+      const counters = new Map<string, number>();
+      const normalized = reordered.map((row) => {
+        if (row.priority_type === null || row.priority_type === 'ROUTINE') {
+          return { ...row, priority_rank: 1 };
+        }
+        const nextRank = (counters.get(row.priority_type) || 0) + 1;
+        counters.set(row.priority_type, nextRank);
+        return { ...row, priority_rank: nextRank };
+      });
+
+      const finalSorted = sortPlannerItems(normalized);
+      const movedAfter = finalSorted.find((x) => x.id === sourceId);
+
+      return {
+        finalSorted,
+        newType,
+        newRank: movedAfter?.priority_rank ?? 1,
+      };
+    },
+    [items]
+  );
+
+  // 현재 드래그 위치의 실시간 미리보기 결과
+  const dragPreview = useMemo(() => {
+    if (!draggedId || !dropIndicator) return null;
+    return computeReorderedItems(
+      draggedId,
+      dropIndicator.targetId,
+      dropIndicator.position
+    );
+  }, [draggedId, dropIndicator, computeReorderedItems]);
+
   // 8. 드래그 앤 드롭: 타 우선순위 구간으로 이동 시 priority_type 자동 변경 + 순번 1씩 재정렬
   const handleDropOnRow = async (
     targetId: string,
@@ -455,34 +519,10 @@ export default function PlannerPage() {
 
     if (!sourceId || sourceId === targetId) return;
 
-    const sourceItem = items.find((i) => i.id === sourceId);
-    const targetItem = items.find((i) => i.id === targetId);
-    if (!sourceItem || !targetItem) return;
+    const result = computeReorderedItems(sourceId, targetId, position);
+    if (!result) return;
 
-    const newType = targetItem.priority_type;
-
-    const withoutSource = items.filter((i) => i.id !== sourceId);
-    const targetIdx = withoutSource.findIndex((i) => i.id === targetId);
-    if (targetIdx === -1) return;
-
-    const insertIdx = position === 'before' ? targetIdx : targetIdx + 1;
-    const movedItem: PlannerItem = { ...sourceItem, priority_type: newType };
-    const reordered = [
-      ...withoutSource.slice(0, insertIdx),
-      movedItem,
-      ...withoutSource.slice(insertIdx),
-    ];
-
-    const counters = new Map<string, number>();
-    const normalized = reordered.map((row) => {
-      const key = row.priority_type ?? '__NULL__';
-      const nextRank = row.priority_type === null ? 1 : (counters.get(key) || 0) + 1;
-      if (row.priority_type !== null) counters.set(key, nextRank);
-      return { ...row, priority_rank: nextRank };
-    });
-
-    const finalSorted = sortPlannerItems(normalized);
-
+    const { finalSorted, newType, newRank } = result;
     const originalMap = new Map(items.map((i) => [i.id, i]));
     const changedRows = finalSorted.filter((row) => {
       const orig = originalMap.get(row.id);
@@ -514,13 +554,12 @@ export default function PlannerPage() {
       setErrorMsg(`순서 저장 실패: ${failed.error.message}`);
       fetchSchedule(scope, anchorDate);
     } else {
-      const movedAfter = finalSorted.find((x) => x.id === sourceId);
-      const label = newType ? `${newType}${movedAfter?.priority_rank ?? 1}` : '미지정';
+      const label = formatPriorityLabel(newType, newRank);
       setToastMsg(`우선순위가 ${label}(으)로 재배치되었습니다.`);
     }
   };
 
-// 공통 헬퍼: 이동 대상 날짜의 priority_type별 최대 rank를 조회해 순번을 자동 재부여하며 이동
+  // 공통 헬퍼: 이동 대상 날짜의 priority_type별 최대 rank를 조회해 순번을 자동 재부여하며 이동
   const moveItemsWithAutoRank = useCallback(
     async (
       targets: PlannerItem[],
@@ -547,7 +586,7 @@ export default function PlannerPage() {
       (existingRows || []).forEach((row) => {
         if (movingIds.has(row.id as string)) return;
         const pType = row.priority_type as PriorityType | null;
-        if (!pType) return;
+        if (!pType || pType === 'ROUTINE') return;
         const rank = Number(row.priority_rank) || 0;
         const prevMax = maxRankByType.get(pType) ?? 0;
         if (rank > prevMax) {
@@ -558,7 +597,7 @@ export default function PlannerPage() {
       // 2) 이월 대상들의 기존 우선순위 순서(타입 -> rank -> 생성순)를 유지하며 다음 순번 부여
       const orderedTargets = sortPlannerItems(targets);
       const plannedUpdates = orderedTargets.map((item) => {
-        if (!item.priority_type) {
+        if (!item.priority_type || item.priority_type === 'ROUTINE') {
           return { id: item.id, priority_rank: 1 };
         }
         const nextRank = (maxRankByType.get(item.priority_type) ?? 0) + 1;
@@ -726,9 +765,28 @@ export default function PlannerPage() {
     }
   };
 
+  const isPastDay = Boolean(
+    scope === 'DAY' && todayStr && anchorDate && anchorDate < todayStr
+  );
+
+  const pastIncompleteRoutineCount = useMemo(
+    () =>
+      isPastDay
+        ? items.filter((i) => i.priority_type === 'ROUTINE' && !i.is_completed).length
+        : 0,
+    [isPastDay, items]
+  );
+
+  const visibleItems = useMemo(() => {
+    if (!isPastDay || !hideIncompleteRoutines) return items;
+    return items.filter(
+      (i) => !(i.priority_type === 'ROUTINE' && !i.is_completed)
+    );
+  }, [items, isPastDay, hideIncompleteRoutines]);
+
   const completedCount = useMemo(
-    () => items.filter((i) => i.is_completed).length,
-    [items]
+    () => visibleItems.filter((i) => i.is_completed).length,
+    [visibleItems]
   );
 
   const rolloverEligibleCount = useMemo(
@@ -759,8 +817,8 @@ export default function PlannerPage() {
 
           <div className="justify-self-end flex items-center gap-2 text-xs font-extrabold text-slate-600">
             <span className="bg-white border border-slate-200 px-2.5 py-1 rounded-lg shadow-xs">
-              총 {items.length}건
-              {items.length > 0 && (
+              총 {visibleItems.length}건
+              {visibleItems.length > 0 && (
                 <span className="text-emerald-600 ml-1.5">
                   (완료 {completedCount})
                 </span>
@@ -932,8 +990,46 @@ export default function PlannerPage() {
             </div>
           )}
 
+          {/* 과거 날짜 전용 바: 미완료 루틴 숨기기 토글 */}
+          {isPastDay && (
+            <div className="px-4 py-2 bg-sky-50/70 border-b border-slate-200 rounded-t-2xl flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-slate-600">
+                과거 기록 보기
+                {pastIncompleteRoutineCount > 0 && (
+                  <span className="ml-1.5 text-slate-400 font-semibold">
+                    (미완료 루틴 {pastIncompleteRoutineCount}건)
+                  </span>
+                )}
+              </span>
+
+              <button
+                type="button"
+                onClick={() => setHideIncompleteRoutines((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-extrabold transition-colors cursor-pointer ${
+                  hideIncompleteRoutines
+                    ? 'bg-[#1b4d5c] text-white border-[#1b4d5c]'
+                    : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                {hideIncompleteRoutines ? (
+                  <>
+                    <EyeOff className="w-3.5 h-3.5" /> 미완료 루틴 숨김 중
+                  </>
+                ) : (
+                  <>
+                    <Eye className="w-3.5 h-3.5" /> 미완료 루틴 숨기기
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+
           {/* 리스트 헤더 */}
-          <div className="grid grid-cols-[56px_1fr_132px_44px] sm:grid-cols-[64px_1fr_150px_48px] items-center px-3 sm:px-4 py-2.5 bg-slate-50/90 border-b border-slate-200 rounded-t-2xl text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">
+          <div
+            className={`grid grid-cols-[56px_1fr_132px_44px] sm:grid-cols-[64px_1fr_150px_48px] items-center px-3 sm:px-4 py-2.5 bg-slate-50/90 border-b border-slate-200 text-[11px] font-extrabold text-slate-400 uppercase tracking-wider ${
+              isPastDay ? '' : 'rounded-t-2xl'
+            }`}
+          >
             <div className="text-center">완료</div>
             <div>일정 (클릭하여 편집 · 드래그하여 우선순위 조정)</div>
             <div className="text-center">우선순위</div>
@@ -941,17 +1037,39 @@ export default function PlannerPage() {
           </div>
 
           {/* 일정 행 목록 */}
-          <div className="divide-y divide-slate-100 min-h-[280px]">
-            {items.length === 0 && !isLoading ? (
-              <div className="py-16 text-center text-sm font-bold text-slate-400">
-                {isReady && formatPeriodDisplay(anchorDate, scope)}에 등록된 일정이 없습니다.
-                <br />
-                <span className="text-xs font-medium">
-                  아래 <strong>+ 새 일정</strong>을 눌러 바로 추가해 보세요.
-                </span>
+          <div className="min-h-[280px]">
+            {visibleItems.length === 0 && !isLoading ? (
+              <div className="py-16 text-center text-sm font-bold text-slate-400 space-y-2">
+                {items.length > 0 && isPastDay && hideIncompleteRoutines ? (
+                  <>
+                    <p>
+                      완료된 일정이 없으며, 미완료 루틴 {pastIncompleteRoutineCount}건이 숨겨져 있습니다.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setHideIncompleteRoutines(false)}
+                      className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer"
+                    >
+                      미완료 루틴 다시 보기
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      {isReady && formatPeriodDisplay(anchorDate, scope)}에 등록된 일정이 없습니다.
+                    </div>
+                    <div className="text-xs font-medium">
+                      아래 <strong>+ 새 일정</strong>을 눌러 바로 추가해 보세요.
+                    </div>
+                  </>
+                )}
               </div>
             ) : (
-              items.map((item) => {
+              visibleItems.map((item, idx) => {
+                const prevItem = idx > 0 ? visibleItems[idx - 1] : null;
+                const isGroupBoundary =
+                  prevItem !== null && prevItem.priority_type !== item.priority_type;
+
                 const isEditing = editingContentId === item.id;
                 const isDragging = draggedId === item.id;
                 const dropPos =
@@ -959,228 +1077,266 @@ export default function PlannerPage() {
                 const pMeta = item.priority_type
                   ? PRIORITY_META[item.priority_type]
                   : null;
-                const priorityLabel = item.priority_type
-                  ? `${item.priority_type}${item.priority_rank}`
-                  : '미지정';
+                const priorityLabel = formatPriorityLabel(
+                  item.priority_type,
+                  item.priority_rank
+                );
+                const isPastIncompleteRoutine =
+                  isPastDay &&
+                  item.priority_type === 'ROUTINE' &&
+                  !item.is_completed;
 
                 return (
-                  <div
-                    key={item.id}
-                    draggable={!isEditing}
-                    onDragStart={(e) => {
-                      if (isEditing) {
+                  <Fragment key={item.id}>
+                    {/* 우선순위 타입 경계 구분선 */}
+                    {isGroupBoundary && (
+                      <div
+                        aria-hidden="true"
+                        className="h-1.5 bg-slate-100/85 border-y border-slate-200/75"
+                      />
+                    )}
+
+                    <div
+                      draggable={!isEditing}
+                      onDragStart={(e) => {
+                        if (isEditing) {
+                          e.preventDefault();
+                          return;
+                        }
+                        setDraggedId(item.id);
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', item.id);
+                      }}
+                      onDragOver={(e) => {
+                        if (!draggedId || draggedId === item.id) return;
                         e.preventDefault();
-                        return;
-                      }
-                      setDraggedId(item.id);
-                      e.dataTransfer.effectAllowed = 'move';
-                      e.dataTransfer.setData('text/plain', item.id);
-                    }}
-                    onDragOver={(e) => {
-                      if (!draggedId || draggedId === item.id) return;
-                      e.preventDefault();
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      const pos =
-                        e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
-                      setDropIndicator((prev) =>
-                        prev?.targetId === item.id && prev.position === pos
-                          ? prev
-                          : { targetId: item.id, position: pos }
-                      );
-                    }}
-                    onDragLeave={(e) => {
-                      if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const pos =
+                          e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
                         setDropIndicator((prev) =>
-                          prev?.targetId === item.id ? null : prev
+                          prev?.targetId === item.id && prev.position === pos
+                            ? prev
+                            : { targetId: item.id, position: pos }
                         );
-                      }
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      const pos =
-                        e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
-                      handleDropOnRow(item.id, pos);
-                    }}
-                    onDragEnd={() => {
-                      setDraggedId(null);
-                      setDropIndicator(null);
-                    }}
-                    className={`group relative grid grid-cols-[56px_1fr_132px_44px] sm:grid-cols-[64px_1fr_150px_48px] items-center px-3 sm:px-4 py-2.5 transition-colors ${
-                      isDragging
-                        ? 'opacity-40 bg-slate-100'
-                        : 'hover:bg-slate-50/90'
-                    }`}
-                  >
-                    {/* 드래그 드롭 위치 가이드 라인 */}
-                    {dropPos === 'before' && (
-                      <div className="pointer-events-none absolute top-0 left-3 right-3 h-[3px] bg-[#1b4d5c] rounded-full z-10" />
-                    )}
-                    {dropPos === 'after' && (
-                      <div className="pointer-events-none absolute bottom-0 left-3 right-3 h-[3px] bg-[#1b4d5c] rounded-full z-10" />
-                    )}
-
-                    {/* 1열: 드래그 핸들 + 노션 스타일 완료 토글 알약 */}
-                    <div className="flex items-center justify-center gap-1">
-                      <span
-                        className="text-slate-300 group-hover:text-slate-500 cursor-grab active:cursor-grabbing"
-                        title="드래그하여 우선순위 이동"
-                      >
-                        <GripVertical className="w-3.5 h-3.5" />
-                      </span>
-
-                      <button
-                        type="button"
-                        onClick={() => handleToggleComplete(item)}
-                        className={`w-7 h-5 rounded-full flex items-center justify-center border transition-all cursor-pointer ${
-                          item.is_completed
-                            ? 'bg-emerald-100 border-emerald-300'
-                            : 'bg-slate-100 border-slate-200 hover:border-slate-300'
-                        }`}
-                        title={item.is_completed ? '완료 취소' : '완료 표시'}
-                        aria-label="완료 토글"
-                      >
-                        <span
-                          className={`w-2 h-2 rounded-full transition-colors ${
-                            item.is_completed ? 'bg-emerald-600' : 'bg-slate-400'
+                      }}
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                          setDropIndicator((prev) =>
+                            prev?.targetId === item.id ? null : prev
+                          );
+                        }
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const pos =
+                          e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+                        handleDropOnRow(item.id, pos);
+                      }}
+                      onDragEnd={() => {
+                        setDraggedId(null);
+                        setDropIndicator(null);
+                      }}
+                      className={`group relative grid grid-cols-[56px_1fr_132px_44px] sm:grid-cols-[64px_1fr_150px_48px] items-center px-3 sm:px-4 py-2.5 transition-all ${
+                        idx > 0 && !isGroupBoundary ? 'border-t border-slate-100' : ''
+                      } ${
+                        isDragging
+                          ? 'opacity-40 bg-slate-100'
+                          : isPastIncompleteRoutine
+                          ? 'opacity-60 hover:opacity-100 hover:bg-slate-50/90'
+                          : 'hover:bg-slate-50/90'
+                      }`}
+                    >
+                      {/* 드래그 드롭 위치 가이드 라인 + 이동 결과 실시간 미리보기 배지 */}
+                      {dropPos && dragPreview && (
+                        <div
+                          className={`pointer-events-none absolute left-3 right-3 z-20 flex items-center ${
+                            dropPos === 'before'
+                              ? 'top-0 -translate-y-1/2'
+                              : 'bottom-0 translate-y-1/2'
                           }`}
-                        />
-                      </button>
-                    </div>
-
-                    {/* 2열: 문서 아이콘(상세 모달) + 내용 인라인 편집 + 부가 뱃지 */}
-                    <div className="flex items-center gap-2.5 min-w-0 pr-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPopover(null);
-                          setDetailTarget(item);
-                        }}
-                        className="p-1 rounded-md text-slate-400 hover:text-[#1b4d5c] hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
-                        title="상세 메모·시간·태그·삭제 열기"
-                      >
-                        <FileText className="w-4 h-4" />
-                      </button>
-
-                      <div className="flex-1 min-w-0">
-                        {isEditing ? (
-                          <input
-                            type="text"
-                            autoFocus
-                            value={contentDraft}
-                            onChange={(e) => setContentDraft(e.target.value)}
-                            onBlur={() => commitContentEdit(item)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                                e.preventDefault();
-                                commitContentEdit(item);
-                              }
-                              if (e.key === 'Escape') {
-                                setEditingContentId(null);
-                              }
-                            }}
-                            placeholder="일정 내용을 입력하고 Enter..."
-                            className="w-full bg-white border border-[#1b4d5c] rounded-lg px-2.5 py-1 text-sm font-bold text-slate-900 outline-none"
-                          />
-                        ) : (
+                        >
                           <div
-                            onClick={() => {
-                              setEditingContentId(item.id);
-                              setContentDraft(item.content || '');
-                            }}
-                            className="cursor-text min-h-[24px] flex flex-wrap items-center gap-x-2 gap-y-0.5"
+                            className={`flex-1 h-[3px] rounded-full ${
+                              dragPreview.newType
+                                ? PRIORITY_META[dragPreview.newType].dotColor
+                                : 'bg-slate-400'
+                            }`}
+                          />
+                          <span
+                            className={`ml-2 px-2 py-0.5 rounded-full text-[10px] font-black border shadow-sm whitespace-nowrap ${
+                              dragPreview.newType
+                                ? PRIORITY_META[dragPreview.newType].pillClass
+                                : 'bg-slate-100 text-slate-600 border-slate-300'
+                            }`}
                           >
-                            <span
-                              className={`text-sm font-bold break-words ${
-                                item.is_completed
-                                  ? 'line-through text-slate-400'
-                                  : item.content?.trim()
-                                  ? 'text-slate-800'
-                                  : 'text-slate-300 italic font-medium'
-                              }`}
-                            >
-                              {item.content?.trim() || '일정 내용을 입력하세요...'}
-                            </span>
+                            → {formatPriorityLabel(dragPreview.newType, dragPreview.newRank)}
+                          </span>
+                        </div>
+                      )}
 
-                            {/* 시각 / 메모 / 루틴 / 태그 미니 표시 */}
-                            {item.plan_time && (
-                              <span className="inline-flex items-center gap-0.5 text-[11px] font-mono font-bold text-pink-700 bg-pink-50 px-1.5 py-0.5 rounded">
-                                <Clock className="w-3 h-3" />
-                                {item.plan_time.slice(0, 5)}
-                              </span>
-                            )}
-                            {item.routine_id && (
+                      {/* 1열: 드래그 핸들 + 노션 스타일 완료 토글 알약 */}
+                      <div className="flex items-center justify-center gap-1">
+                        <span
+                          className="text-slate-300 group-hover:text-slate-500 cursor-grab active:cursor-grabbing"
+                          title="드래그하여 우선순위 이동"
+                        >
+                          <GripVertical className="w-3.5 h-3.5" />
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={() => handleToggleComplete(item)}
+                          className={`w-7 h-5 rounded-full flex items-center justify-center border transition-all cursor-pointer ${
+                            item.is_completed
+                              ? 'bg-emerald-100 border-emerald-300'
+                              : 'bg-slate-100 border-slate-200 hover:border-slate-300'
+                          }`}
+                          title={item.is_completed ? '완료 취소' : '완료 표시'}
+                          aria-label="완료 토글"
+                        >
+                          <span
+                            className={`w-2 h-2 rounded-full transition-colors ${
+                              item.is_completed ? 'bg-emerald-600' : 'bg-slate-400'
+                            }`}
+                          />
+                        </button>
+                      </div>
+
+                      {/* 2열: 문서 아이콘(상세 모달) + 내용 인라인 편집 + 부가 뱃지 */}
+                      <div className="flex items-center gap-2.5 min-w-0 pr-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPopover(null);
+                            setDetailTarget(item);
+                          }}
+                          className="p-1 rounded-md text-slate-400 hover:text-[#1b4d5c] hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+                          title="상세 메모·시간·태그·삭제 열기"
+                        >
+                          <FileText className="w-4 h-4" />
+                        </button>
+
+                        <div className="flex-1 min-w-0">
+                          {isEditing ? (
+                            <input
+                              type="text"
+                              autoFocus
+                              value={contentDraft}
+                              onChange={(e) => setContentDraft(e.target.value)}
+                              onBlur={() => commitContentEdit(item)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                  e.preventDefault();
+                                  commitContentEdit(item);
+                                }
+                                if (e.key === 'Escape') {
+                                  setEditingContentId(null);
+                                }
+                              }}
+                              placeholder="일정 내용을 입력하고 Enter..."
+                              className="w-full bg-white border border-[#1b4d5c] rounded-lg px-2.5 py-1 text-sm font-bold text-slate-900 outline-none"
+                            />
+                          ) : (
+                            <div
+                              onClick={() => {
+                                setEditingContentId(item.id);
+                                setContentDraft(item.content || '');
+                              }}
+                              className="cursor-text min-h-[24px] flex flex-wrap items-center gap-x-2 gap-y-0.5"
+                            >
                               <span
-                                className="inline-flex items-center text-sky-600"
-                                title="자동 등록된 루틴"
+                                className={`text-sm font-bold break-words ${
+                                  item.is_completed
+                                    ? 'line-through text-slate-400'
+                                    : item.content?.trim()
+                                    ? 'text-slate-800'
+                                    : 'text-slate-300 italic font-medium'
+                                }`}
                               >
-                                <Repeat className="w-3 h-3" />
+                                {item.content?.trim() || '일정 내용을 입력하세요...'}
                               </span>
-                            )}
-                            {item.memo && (
-                              <span
-                                className="inline-flex items-center text-slate-400"
-                                title={item.memo}
-                              >
-                                <StickyNote className="w-3 h-3" />
-                              </span>
-                            )}
-                            {item.tags.map((tag) => (
-                              <span
-                                key={tag}
-                                className="text-[10px] font-bold bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded"
-                              >
-                                #{tag}
-                              </span>
-                            ))}
-                          </div>
-                        )}
+
+                              {/* 시각 / 메모 / 루틴 / 태그 미니 표시 */}
+                              {item.plan_time && (
+                                <span className="inline-flex items-center gap-0.5 text-[11px] font-mono font-bold text-pink-700 bg-pink-50 px-1.5 py-0.5 rounded">
+                                  <Clock className="w-3 h-3" />
+                                  {item.plan_time.slice(0, 5)}
+                                </span>
+                              )}
+                              {item.routine_id && (
+                                <span
+                                  className="inline-flex items-center text-sky-600"
+                                  title="자동 등록된 루틴"
+                                >
+                                  <Repeat className="w-3 h-3" />
+                                </span>
+                              )}
+                              {item.memo && (
+                                <span
+                                  className="inline-flex items-center text-slate-400"
+                                  title={item.memo}
+                                >
+                                  <StickyNote className="w-3 h-3" />
+                                </span>
+                              )}
+                              {item.tags.map((tag) => (
+                                <span
+                                  key={tag}
+                                  className="text-[10px] font-bold bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded"
+                                >
+                                  #{tag}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* 3열: 우선순위 배지 (클릭하여 빠른 변경) */}
+                      <div className="flex justify-center">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            const pos = calcPopoverPos(e.currentTarget, 220, 280, true);
+                            setPopover((prev) =>
+                              prev?.kind === 'priorityPicker' && prev.item.id === item.id
+                                ? null
+                                : { kind: 'priorityPicker', item, ...pos }
+                            );
+                          }}
+                          className={`min-w-[92px] px-2.5 py-1 rounded-md text-xs font-extrabold tracking-wide border transition-transform hover:scale-105 cursor-pointer ${
+                            pMeta
+                              ? pMeta.pillClass
+                              : 'bg-slate-50 text-slate-400 border-dashed border-slate-300 hover:border-slate-400'
+                          }`}
+                          title="클릭하여 우선순위 변경"
+                        >
+                          {priorityLabel}
+                        </button>
+                      </div>
+
+                      {/* 4열: 날짜 이동 화살표 버튼 */}
+                      <div className="flex justify-center">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            const pos = calcPopoverPos(e.currentTarget, 268, 340, true);
+                            setPopover((prev) =>
+                              prev?.kind === 'moveCalendar' && prev.item.id === item.id
+                                ? null
+                                : { kind: 'moveCalendar', item, ...pos }
+                            );
+                          }}
+                          className="w-8 h-8 rounded-lg bg-[#1b4d5c] hover:bg-[#133844] text-white flex items-center justify-center shadow-xs cursor-pointer transition-colors"
+                          title="다른 날짜로 일정 이동"
+                          aria-label="날짜 이동"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
                       </div>
                     </div>
-
-                    {/* 3열: 우선순위 배지 (클릭하여 빠른 변경) */}
-                    <div className="flex justify-center">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          const pos = calcPopoverPos(e.currentTarget, 220, 280, true);
-                          setPopover((prev) =>
-                            prev?.kind === 'priorityPicker' && prev.item.id === item.id
-                              ? null
-                              : { kind: 'priorityPicker', item, ...pos }
-                          );
-                        }}
-                        className={`min-w-[92px] px-2.5 py-1 rounded-md text-xs font-extrabold tracking-wide border transition-transform hover:scale-105 cursor-pointer ${
-                          pMeta
-                            ? pMeta.pillClass
-                            : 'bg-slate-50 text-slate-400 border-dashed border-slate-300 hover:border-slate-400'
-                        }`}
-                        title="클릭하여 우선순위 변경"
-                      >
-                        {priorityLabel}
-                      </button>
-                    </div>
-
-                    {/* 4열: 날짜 이동 화살표 버튼 */}
-                    <div className="flex justify-center">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          const pos = calcPopoverPos(e.currentTarget, 268, 340, true);
-                          setPopover((prev) =>
-                            prev?.kind === 'moveCalendar' && prev.item.id === item.id
-                              ? null
-                              : { kind: 'moveCalendar', item, ...pos }
-                          );
-                        }}
-                        className="w-8 h-8 rounded-lg bg-[#1b4d5c] hover:bg-[#133844] text-white flex items-center justify-center shadow-xs cursor-pointer transition-colors"
-                        title="다른 날짜로 일정 이동"
-                        aria-label="날짜 이동"
-                      >
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
+                  </Fragment>
                 );
               })
             )}
@@ -1199,7 +1355,7 @@ export default function PlannerPage() {
 
         {/* 하단 조작 힌트 */}
         <p className="mt-3 text-[11px] font-semibold text-slate-400 text-right">
-          Tip: 행을 드래그해 다른 우선순위 구간 사이에 놓으면 타입과 순번(1~N)이 자동 재배치됩니다.
+          Tip: 행을 드래그하면 이동될 우선순위 배지가 미리 표시되며, 놓는 즉시 타입과 순번이 자동 재배치됩니다.
         </p>
       </div>
 

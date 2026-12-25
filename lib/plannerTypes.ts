@@ -175,7 +175,6 @@ export function anchorDateForScope(ymd: string, scope: PlanScope): string {
   return ymd;
 }
 
-/** 상단 날짜 헤더 표시 텍스트 생성 */
 /** 상단 날짜 헤더 표시 텍스트 생성 (주간은 KS X ISO 8601 목요일 기준) */
 export function formatPeriodDisplay(ymd: string, scope: PlanScope): string {
   const { year, month, day } = parseYmd(ymd);
@@ -237,7 +236,17 @@ export function doesRoutineMatchDate(routine: PlannerRoutine, targetYmd: string)
   return false;
 }
 
-/** 우선순위 타입 순서 -> 세부 순번 -> 생성순 정렬 */
+/** 우선순위 표시 라벨 생성 (ROUTINE은 순번 미표기) */
+export function formatPriorityLabel(
+  type: PriorityType | null,
+  rank: number
+): string {
+  if (!type) return '미지정';
+  if (type === 'ROUTINE') return 'ROUTINE';
+  return `${type}${rank}`;
+}
+
+/** 우선순위 타입 순서 -> (루틴: 시각순->등록순 / 일반: 세부 순번->등록순) 정렬 */
 export function getPriorityOrderIndex(type: PriorityType | null): number {
   if (!type) return 999;
   const idx = PRIORITY_ORDER.indexOf(type);
@@ -249,6 +258,14 @@ export function sortPlannerItems(items: PlannerItem[]): PlannerItem[] {
     const orderDiff =
       getPriorityOrderIndex(a.priority_type) - getPriorityOrderIndex(b.priority_type);
     if (orderDiff !== 0) return orderDiff;
+
+    if (a.priority_type === 'ROUTINE' && b.priority_type === 'ROUTINE') {
+      const timeA = a.plan_time || '99:99:99';
+      const timeB = b.plan_time || '99:99:99';
+      if (timeA !== timeB) return timeA.localeCompare(timeB);
+      return a.created_at.localeCompare(b.created_at);
+    }
+
     if (a.priority_rank !== b.priority_rank) return a.priority_rank - b.priority_rank;
     return a.created_at.localeCompare(b.created_at);
   });

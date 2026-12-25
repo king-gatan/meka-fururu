@@ -41,6 +41,8 @@ export default function TaskDetailModal({
   const [isDeleting, setIsDeleting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const isRankDisabled = !priorityType || priorityType === 'ROUTINE';
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
@@ -48,7 +50,9 @@ export default function TaskDetailModal({
     if (!planDate) return setErrorMsg('날짜를 선택하세요.');
 
     const anchoredDate = anchorDateForScope(planDate, planScope);
-    const parsedRank = Math.max(1, parseInt(priorityRank, 10) || 1);
+    const parsedRank = isRankDisabled
+      ? 1
+      : Math.max(1, parseInt(priorityRank, 10) || 1);
     const tags = tagsText
       .split(',')
       .map((t) => t.trim().replace(/^#+/, ''))
@@ -240,9 +244,11 @@ export default function TaskDetailModal({
               <input
                 type="number"
                 min={1}
-                value={priorityRank}
+                disabled={isRankDisabled}
+                value={isRankDisabled ? '' : priorityRank}
+                placeholder={priorityType === 'ROUTINE' ? '루틴 미사용' : '-'}
                 onChange={(e) => setPriorityRank(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-extrabold text-center"
+                className="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-extrabold text-center disabled:bg-slate-100 disabled:text-slate-400"
               />
             </div>
           </div>

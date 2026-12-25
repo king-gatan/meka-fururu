@@ -16,6 +16,7 @@ import {
   type PlannerRoutine,
   type RoutineCycleType,
   WEEKDAY_LABELS,
+  doesRoutineMatchDate,
 } from '@/lib/plannerTypes';
 
 type Props = {
@@ -59,13 +60,13 @@ export default function RoutineModal({
   const [intervalDays, setIntervalDays] = useState('2');
   const [dayOfMonth, setDayOfMonth] = useState('1');
   const [planTime, setPlanTime] = useState('');
-  const [priorityRank, setPriorityRank] = useState('1');
   const [startDate, setStartDate] = useState(todayStr);
   const [endDate, setEndDate] = useState('');
   const [tagsText, setTagsText] = useState('');
   const [memo, setMemo] = useState('');
 
   const [isSaving, setIsSaving] = useState(false);
+  const [busyRoutineId, setBusyRoutineId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
 
   const resetForm = () => {
@@ -76,7 +77,6 @@ export default function RoutineModal({
     setIntervalDays('2');
     setDayOfMonth('1');
     setPlanTime('');
-    setPriorityRank('1');
     setStartDate(todayStr);
     setEndDate('');
     setTagsText('');
@@ -92,7 +92,6 @@ export default function RoutineModal({
     setIntervalDays(String(r.interval_days || 2));
     setDayOfMonth(String(r.day_of_month || 1));
     setPlanTime(r.plan_time ? r.plan_time.slice(0, 5) : '');
-    setPriorityRank(String(r.priority_rank));
     setStartDate(r.start_date);
     setEndDate(r.end_date || '');
     setTagsText((r.tags || []).join(', '));
@@ -104,6 +103,87 @@ export default function RoutineModal({
     setDaysOfWeek((prev) =>
       prev.includes(iso) ? prev.filter((d) => d !== iso) : [...prev, iso].sort((a, b) => a - b)
     );
+  };
+
+  /**
+   * 루틴 삭제/일시정지 시 미리 생성된 오늘·미래 플래너 일정을 Soft Delete
+   * - delete: 오늘 미완료 + 내일 이후(plan_date > todayStr) 전부 제거 (과거·오늘 완료 유지)
+   * - pause: 오늘 및 내일 이후의 미완료 일정 제거 (과거·완료 유지)
+   */
+  const softDeleteRoutineInstances = async (
+    routineId: string,
+    mode: 'delete' | 'pause'
+  ): Promise<string | null> => {
+    if (!todayStr) return null;
+
+    const { data: rows, error: fetchErr } = await supabase
+      .from('planner')
+      .select('id, plan_date, is_completed, created_at')
+      .eq('routine_id', routineId)
+      .is('deleted_at', null)
+      .gte('plan_date', todayStr);
+
+    if (fetchErr) return fetchErr.message;
+
+    const targetRows = (rows || []).filter((row) => {
+      const planDate = row.plan_date as string;
+      const isCompleted = Boolean(row.is_completed);
+      if (mode === 'delete') {
+        return planDate > todayStr || (planDate === todayStr && !isCompleted);
+      }
+      return !isCompleted;
+    });
+
+    if (targetRows.length === 0) return null;
+
+    // deleted_at >= created_at 제약 안전 보장
+    const maxCreatedMs = targetRows.reduce((max, row) => {
+      const ms = new Date(row.created_at as string).getTime();
+      return Number.isNaN(ms) ? max : Math.max(max, ms);
+    }, 0);
+
+    const safeDeletedAt = new Date(
+      Math.max(Date.now(), maxCreatedMs + 1000)
+    ).toISOString();
+
+    const targetIds = targetRows.map((row) => row.id as string);
+    const { error: updateErr } = await supabase
+      .from('planner')
+      .update({ deleted_at: safeDeletedAt })
+      .in('id', targetIds);
+
+    return updateErr ? updateErr.message : null;
+  };
+
+  /** 일시정지 해제 시 Soft Delete되었던 오늘·미래 미완료 일정 복원 */
+  const restoreRoutineFutureInstances = async (
+    r: PlannerRoutine
+  ): Promise<string | null> => {
+    if (!todayStr) return null;
+
+    const { data: rows, error: fetchErr } = await supabase
+      .from('planner')
+      .select('id, plan_date')
+      .eq('routine_id', r.id)
+      .not('deleted_at', 'is', null)
+      .eq('is_completed', false)
+      .gte('plan_date', todayStr);
+
+    if (fetchErr) return fetchErr.message;
+
+    const reactivated: PlannerRoutine = { ...r, is_active: true };
+    const idsToRestore = (rows || [])
+      .filter((row) => doesRoutineMatchDate(reactivated, row.plan_date as string))
+      .map((row) => row.id as string);
+
+    if (idsToRestore.length === 0) return null;
+
+    const { error: restoreErr } = await supabase
+      .from('planner')
+      .update({ deleted_at: null })
+      .in('id', idsToRestore);
+
+    return restoreErr ? restoreErr.message : null;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -130,7 +210,6 @@ export default function RoutineModal({
       return setErrorMsg('매월 반복일은 1~31 사이여야 합니다.');
     }
 
-    const parsedRank = Math.max(1, parseInt(priorityRank, 10) || 1);
     const tags = tagsText
       .split(',')
       .map((t) => t.trim())
@@ -140,7 +219,7 @@ export default function RoutineModal({
       content: content.trim(),
       memo: memo.trim() || null,
       plan_time: planTime ? `${planTime}:00` : null,
-      priority_rank: parsedRank,
+      priority_rank: 1,
       tags,
       cycle_type: cycleType,
       days_of_week: cycleType === 'WEEKLY' ? daysOfWeek : null,
@@ -166,28 +245,72 @@ export default function RoutineModal({
   };
 
   const handleToggleActive = async (r: PlannerRoutine) => {
+    if (busyRoutineId) return;
+    setBusyRoutineId(r.id);
+    setErrorMsg('');
+
+    const nextActive = !r.is_active;
+
+    if (!nextActive) {
+      // 일시정지: 미리 생성된 오늘·미래 미완료 일정 먼저 Soft Delete
+      const cleanupErr = await softDeleteRoutineInstances(r.id, 'pause');
+      if (cleanupErr) {
+        setBusyRoutineId(null);
+        setErrorMsg(`미래 루틴 정리 실패: ${cleanupErr}`);
+        return;
+      }
+    }
+
     const { error } = await supabase
       .from('planner_routines')
-      .update({ is_active: !r.is_active })
+      .update({ is_active: nextActive })
       .eq('id', r.id);
 
     if (error) {
+      setBusyRoutineId(null);
       setErrorMsg(`상태 변경 실패: ${error.message}`);
       return;
     }
+
+    if (nextActive) {
+      // 다시 활성화: 일시정지 때 숨겨진 오늘·미래 미완료 일정 복원
+      const restoreErr = await restoreRoutineFutureInstances(r);
+      if (restoreErr) {
+        setBusyRoutineId(null);
+        setErrorMsg(`루틴 복원 실패: ${restoreErr}`);
+        return;
+      }
+    }
+
+    setBusyRoutineId(null);
     onChanged();
   };
 
   const handleDeleteRoutine = async (r: PlannerRoutine) => {
+    if (busyRoutineId) return;
     if (
       !window.confirm(
-        `"${r.content}" 루틴 규칙을 삭제할까요?\n(이미 플래너에 생성된 과거 기록은 유지되며 앞으로 자동 생성만 중단됩니다.)`
+        `"${r.content}" 루틴 규칙을 삭제할까요?\n(과거 기록과 오늘 완료된 기록은 유지되며, 오늘 미완료 항목과 내일 이후 미리 생성된 일정은 함께 제거됩니다.)`
       )
     ) {
       return;
     }
 
+    setBusyRoutineId(r.id);
+    setErrorMsg('');
+
+    // 1) FK ON DELETE SET NULL 이전에 오늘 미완료 + 내일 이후 일정 Soft Delete
+    const cleanupErr = await softDeleteRoutineInstances(r.id, 'delete');
+    if (cleanupErr) {
+      setBusyRoutineId(null);
+      setErrorMsg(`미래 루틴 일정 정리 실패: ${cleanupErr}`);
+      return;
+    }
+
+    // 2) 루틴 규칙 삭제
     const { error } = await supabase.from('planner_routines').delete().eq('id', r.id);
+    setBusyRoutineId(null);
+
     if (error) {
       setErrorMsg(`루틴 삭제 실패: ${error.message}`);
       return;
@@ -243,7 +366,7 @@ export default function RoutineModal({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-              <div className="sm:col-span-8">
+              <div className="sm:col-span-9">
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">
                   루틴 내용 *
                 </label>
@@ -257,28 +380,15 @@ export default function RoutineModal({
                 />
               </div>
 
-              <div className="sm:col-span-2">
+              <div className="sm:col-span-3">
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                  기본 순번
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  value={priorityRank}
-                  onChange={(e) => setPriorityRank(e.target.value)}
-                  className="w-full border border-slate-300 bg-white rounded-lg px-2.5 py-2 text-sm font-bold text-center"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                  시각 (선택)
+                  시각 (선택 · 정렬 기준)
                 </label>
                 <input
                   type="time"
                   value={planTime}
                   onChange={(e) => setPlanTime(e.target.value)}
-                  className="w-full border border-slate-300 bg-white rounded-lg px-2 py-2 text-xs font-semibold"
+                  className="w-full border border-slate-300 bg-white rounded-lg px-2.5 py-2 text-xs font-semibold"
                 />
               </div>
             </div>
@@ -445,68 +555,82 @@ export default function RoutineModal({
               </div>
             ) : (
               <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
-                {routines.map((r) => (
-                  <div
-                    key={r.id}
-                    className={`px-4 py-3 flex items-center justify-between gap-3 ${
-                      r.is_active ? 'bg-white' : 'bg-slate-50 opacity-65'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 text-[10px] font-extrabold rounded bg-[#d6ecfa] text-[#14537a]">
-                          ROUTINE{r.priority_rank}
-                        </span>
-                        <span className="font-bold text-sm text-slate-800 truncate">
-                          {r.content}
-                        </span>
-                        {r.plan_time && (
-                          <span className="text-[11px] font-mono font-bold text-slate-400">
-                            {r.plan_time.slice(0, 5)}
+                {routines.map((r) => {
+                  const isBusy = busyRoutineId === r.id;
+                  return (
+                    <div
+                      key={r.id}
+                      className={`px-4 py-3 flex items-center justify-between gap-3 ${
+                        r.is_active ? 'bg-white' : 'bg-slate-50 opacity-65'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 text-[10px] font-extrabold rounded bg-[#d6ecfa] text-[#14537a]">
+                            ROUTINE
                           </span>
-                        )}
+                          <span className="font-bold text-sm text-slate-800 truncate">
+                            {r.content}
+                          </span>
+                          {r.plan_time && (
+                            <span className="text-[11px] font-mono font-bold text-slate-400">
+                              {r.plan_time.slice(0, 5)}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1 text-[11px] text-slate-500 font-semibold flex flex-wrap items-center gap-2">
+                          <span>{describeCycle(r)}</span>
+                          <span>·</span>
+                          <span>
+                            {r.start_date} ~ {r.end_date || '무기한'}
+                          </span>
+                        </div>
                       </div>
-                      <div className="mt-1 text-[11px] text-slate-500 font-semibold flex flex-wrap items-center gap-2">
-                        <span>{describeCycle(r)}</span>
-                        <span>·</span>
-                        <span>
-                          {r.start_date} ~ {r.end_date || '무기한'}
-                        </span>
-                      </div>
-                    </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleActive(r)}
-                        className={`p-1.5 rounded-lg border cursor-pointer transition-colors ${
-                          r.is_active
-                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
-                            : 'bg-slate-100 border-slate-200 text-slate-400 hover:text-slate-700'
-                        }`}
-                        title={r.is_active ? '루틴 일시정지' : '루틴 다시 활성화'}
-                      >
-                        <Power className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => startEdit(r)}
-                        className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
-                        title="루틴 수정"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteRoutine(r)}
-                        className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer"
-                        title="루틴 삭제"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleToggleActive(r)}
+                          className={`p-1.5 rounded-lg border cursor-pointer transition-colors disabled:opacity-40 ${
+                            r.is_active
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                              : 'bg-slate-100 border-slate-200 text-slate-400 hover:text-slate-700'
+                          }`}
+                          title={
+                            r.is_active
+                              ? '루틴 일시정지 (오늘·미래 미완료 일정 함께 정리)'
+                              : '루틴 다시 활성화'
+                          }
+                        >
+                          {isBusy ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Power className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => startEdit(r)}
+                          className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer disabled:opacity-40"
+                          title="루틴 수정"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleDeleteRoutine(r)}
+                          className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer disabled:opacity-40"
+                          title="루틴 삭제 (오늘 미완료 + 미래 일정 함께 정리)"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

@@ -255,7 +255,15 @@ export default function FashionPage() {
 
   const openCreateModal = () => {
     setEditingItem(null);
-    setDefaultFormStatus(activeTab === 'wishlist' ? '구입예정' : '보유중');
+
+    const nextStatus: FashionStatus =
+      activeTab === 'wishlist'
+        ? '구입예정'
+        : activeTab === 'disposed'
+        ? '처분'
+        : '보유중';
+
+    setDefaultFormStatus(nextStatus);
     setFormOpen(true);
   };
 
