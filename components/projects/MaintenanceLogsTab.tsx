@@ -19,6 +19,8 @@ import {
   type ProjectLogType,
   PROJECT_LOG_TYPES,
   PROJECT_LOG_TYPE_BADGE,
+  sanitizeFourDigitDate,
+  isValidFourDigitDate,
   formatKstDateTime,
   makeSafeDeletedAt,
   normalizeProjectLogRow,
@@ -406,6 +408,10 @@ function ProjectLogFormModal({
     e.preventDefault();
     setErrorMsg('');
 
+    const finalDate = logDate || todayStr;
+    if (!isValidFourDigitDate(finalDate)) {
+      return setErrorMsg('기록일을 올바른 4자리 연도(YYYY-MM-DD)로 입력하세요.');
+    }
     if (!title.trim()) return setErrorMsg('제목을 입력하세요.');
     if (!content.trim()) return setErrorMsg('본문 내용을 입력하세요.');
 
@@ -420,7 +426,7 @@ function ProjectLogFormModal({
 
     const payload = {
       project_id: projectId,
-      log_date: logDate || todayStr,
+      log_date: finalDate,
       log_type: logType,
       version: version.trim() || null,
       title: title.trim(),
@@ -498,8 +504,12 @@ function ProjectLogFormModal({
               </label>
               <input
                 type="date"
+                min="1900-01-01"
+                max="9999-12-31"
                 value={logDate}
-                onChange={(e) => setLogDate(e.target.value)}
+                onChange={(e) =>
+                  setLogDate(sanitizeFourDigitDate(e.target.value))
+                }
                 required
                 className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold"
               />

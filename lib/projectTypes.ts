@@ -89,6 +89,7 @@ export type ProjectItem = {
 export type ProjectTaskItem = {
   id: string;
   project_id: string;
+  planner_id: string | null;
   title: string;
   description: string | null;
   board_status: KanbanStatus;
@@ -102,6 +103,16 @@ export type ProjectTaskItem = {
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
+};
+
+/** 칸반 태스크 ↔ 플래너 연동용 경량 타입 */
+export type PlannerLinkOption = {
+  id: string;
+  content: string | null;
+  plan_scope: 'DAY' | 'WEEK' | 'MONTH';
+  plan_date: string;
+  is_completed: boolean;
+  tags: string[];
 };
 
 export type ProjectTroubleshootingItem = {
@@ -209,6 +220,41 @@ export const KANBAN_STICKY_STYLES: Record<
   },
 };
 
+/** 4자리 연도 입력 보정 (붙여넣기 등으로 연도가 5자리 이상 늘어나는 것 방지) */
+export function sanitizeFourDigitDate(raw: string): string {
+  if (!raw) return '';
+  const parts = raw.split('-');
+  if (parts[0] && parts[0].length > 4) {
+    parts[0] = parts[0].slice(0, 4);
+  }
+  return parts.join('-');
+}
+
+/** 4자리 연도(YYYY-MM-DD, 1900~9999) 유효성 검증 */
+export function isValidFourDigitDate(value: string): boolean {
+  if (!value) return false;
+  const parts = value.split('-');
+  if (parts.length !== 3) return false;
+  const [y, m, d] = parts;
+  if (y.length !== 4 || m.length !== 2 || d.length !== 2) return false;
+  const yearNum = Number(y);
+  if (Number.isNaN(yearNum) || yearNum < 1900 || yearNum > 9999) return false;
+  return !Number.isNaN(Date.parse(value));
+}
+
+/** 플래너 연동 항목 표시 라벨 */
+export function formatPlannerOptionLabel(p: PlannerLinkOption): string {
+  const scopeLabel =
+    p.plan_scope === 'DAY'
+      ? `일간 ${p.plan_date}`
+      : p.plan_scope === 'WEEK'
+      ? `주간 ${p.plan_date}~`
+      : `월간 ${p.plan_date.slice(0, 7)}`;
+  const title = p.content?.trim() || '(제목 없음)';
+  const doneSuffix = p.is_completed ? ' [완료]' : '';
+  return `[${scopeLabel}] ${title}${doneSuffix}`;
+}
+
 /** ISO TIMESTAMPTZ -> KST 문자열 (YYYY-MM-DD HH:mm) */
 export function formatKstDateTime(iso: string | null): string {
   if (!iso) return '-';
@@ -253,7 +299,24 @@ export function normalizeProjectRow(raw: Record<string, unknown>): ProjectItem {
 export function normalizeTaskRow(raw: Record<string, unknown>): ProjectTaskItem {
   return {
     ...(raw as unknown as ProjectTaskItem),
+    planner_id:
+      typeof raw.planner_id === 'string' && raw.planner_id.trim()
+        ? raw.planner_id
+        : null,
     sort_order: Number(raw.sort_order) || 0,
+    tags: Array.isArray(raw.tags) ? (raw.tags as string[]) : [],
+  };
+}
+
+export function normalizePlannerLinkRow(
+  raw: Record<string, unknown>
+): PlannerLinkOption {
+  return {
+    id: String(raw.id),
+    content: typeof raw.content === 'string' ? raw.content : null,
+    plan_scope: (raw.plan_scope as 'DAY' | 'WEEK' | 'MONTH') || 'DAY',
+    plan_date: String(raw.plan_date || ''),
+    is_completed: Boolean(raw.is_completed),
     tags: Array.isArray(raw.tags) ? (raw.tags as string[]) : [],
   };
 }

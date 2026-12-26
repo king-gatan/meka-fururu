@@ -118,9 +118,7 @@ export default function ProjectsPage() {
             </h1>
           </div>
 
-          <div className="justify-self-end text-xs font-extrabold text-slate-500">
-            총 {projects.length}건
-          </div>
+          <div className="justify-self-end" />
         </header>
 
         {/* 상단 탭 바 (+ 프로젝트 목록 탭일 때 우측 [내용 추가] 버튼) */}

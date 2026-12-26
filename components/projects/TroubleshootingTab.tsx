@@ -25,6 +25,8 @@ import {
   TS_SEVERITY_ROW_COLOR,
   TS_SEVERITY_BADGE_CLASS,
   TS_STATUS_BADGE_CLASS,
+  sanitizeFourDigitDate,
+  isValidFourDigitDate,
   formatKstDateTime,
   makeSafeDeletedAt,
   normalizeTroubleshootingRow,
@@ -520,6 +522,10 @@ function TroubleshootingFormModal({
     e.preventDefault();
     setErrorMsg('');
 
+    const finalDate = occurredDate || todayStr;
+    if (!isValidFourDigitDate(finalDate)) {
+      return setErrorMsg('문제 발생일을 올바른 4자리 연도(YYYY-MM-DD)로 입력하세요.');
+    }
     if (!title.trim()) return setErrorMsg('이슈 제목을 입력하세요.');
     if (!symptom.trim()) return setErrorMsg('현상 및 에러 로그를 입력하세요.');
 
@@ -541,7 +547,7 @@ function TroubleshootingFormModal({
     const payload = {
       project_id: projectId,
       task_id: taskId || null,
-      occurred_date: occurredDate || todayStr,
+      occurred_date: finalDate,
       title: title.trim(),
       severity,
       status,
@@ -632,8 +638,12 @@ function TroubleshootingFormModal({
               </label>
               <input
                 type="date"
+                min="1900-01-01"
+                max="9999-12-31"
                 value={occurredDate}
-                onChange={(e) => setOccurredDate(e.target.value)}
+                onChange={(e) =>
+                  setOccurredDate(sanitizeFourDigitDate(e.target.value))
+                }
                 required
                 className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold"
               />

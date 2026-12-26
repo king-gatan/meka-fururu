@@ -18,6 +18,8 @@ import {
   type ProjectStatus,
   PROJECT_TYPES,
   PROJECT_STATUSES,
+  sanitizeFourDigitDate,
+  isValidFourDigitDate,
   makeSafeDeletedAt,
 } from '@/lib/projectTypes';
 
@@ -109,6 +111,15 @@ export default function ProjectFormModal({
     const trimmedName = name.trim();
     if (!trimmedName) return setErrorMsg('프로젝트 이름을 입력하세요.');
 
+    if (startDate && !isValidFourDigitDate(startDate)) {
+      return setErrorMsg('시작일을 올바른 4자리 연도(YYYY-MM-DD)로 입력하세요.');
+    }
+    if (targetEndDate && !isValidFourDigitDate(targetEndDate)) {
+      return setErrorMsg('목표 종료일을 올바른 4자리 연도(YYYY-MM-DD)로 입력하세요.');
+    }
+    if (endDate && !isValidFourDigitDate(endDate)) {
+      return setErrorMsg('실제 종료일을 올바른 4자리 연도(YYYY-MM-DD)로 입력하세요.');
+    }
     if (startDate && targetEndDate && targetEndDate < startDate) {
       return setErrorMsg('목표 종료일은 시작일보다 빠를 수 없습니다.');
     }
@@ -337,8 +348,10 @@ export default function ProjectFormModal({
               </label>
               <input
                 type="date"
+                min="1900-01-01"
+                max="9999-12-31"
                 value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                onChange={(e) => setStartDate(sanitizeFourDigitDate(e.target.value))}
                 className="w-full border border-slate-300 bg-white rounded-lg px-2.5 py-1.5 text-xs font-bold"
               />
             </div>
@@ -349,9 +362,12 @@ export default function ProjectFormModal({
               </label>
               <input
                 type="date"
+                min={startDate || '1900-01-01'}
+                max="9999-12-31"
                 value={targetEndDate}
-                min={startDate || undefined}
-                onChange={(e) => setTargetEndDate(e.target.value)}
+                onChange={(e) =>
+                  setTargetEndDate(sanitizeFourDigitDate(e.target.value))
+                }
                 className="w-full border border-slate-300 bg-white rounded-lg px-2.5 py-1.5 text-xs font-bold"
               />
             </div>
@@ -362,9 +378,10 @@ export default function ProjectFormModal({
               </label>
               <input
                 type="date"
+                min={startDate || '1900-01-01'}
+                max="9999-12-31"
                 value={endDate}
-                min={startDate || undefined}
-                onChange={(e) => setEndDate(e.target.value)}
+                onChange={(e) => setEndDate(sanitizeFourDigitDate(e.target.value))}
                 className="w-full border border-slate-300 bg-white rounded-lg px-2.5 py-1.5 text-xs font-bold"
               />
             </div>

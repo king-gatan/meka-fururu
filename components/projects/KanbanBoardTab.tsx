@@ -8,11 +8,14 @@ import {
   X,
   Save,
   Trash2,
+  Link2,
+  CheckCircle2,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import {
   type ProjectItem,
   type ProjectTaskItem,
+  type PlannerLinkOption,
   type KanbanStatus,
   type TaskType,
   type TaskPriority,
@@ -20,9 +23,13 @@ import {
   KANBAN_STICKY_STYLES,
   TASK_TYPES,
   TASK_PRIORITIES,
+  sanitizeFourDigitDate,
+  isValidFourDigitDate,
+  formatPlannerOptionLabel,
   formatKstDateTime,
   makeSafeDeletedAt,
   normalizeTaskRow,
+  normalizePlannerLinkRow,
 } from '@/lib/projectTypes';
 
 type Props = {
@@ -37,6 +44,26 @@ type DropIndicator = {
   index: number;
 };
 
+const PLANNER_LINK_SELECT =
+  'id, content, plan_scope, plan_date, is_completed, tags';
+
+/** 연동된 플래너 항목의 완료 상태를 양방향 동기화 */
+async function syncLinkedPlannerCompletion(
+  plannerId: string,
+  nextCompleted: boolean
+): Promise<string | null> {
+  const { error } = await supabase
+    .from('planner')
+    .update({
+      is_completed: nextCompleted,
+      completed_at: nextCompleted ? new Date().toISOString() : null,
+    })
+    .eq('id', plannerId)
+    .is('deleted_at', null);
+
+  return error ? error.message : null;
+}
+
 export default function KanbanBoardTab({
   projects,
   selectedProjectId,
@@ -44,6 +71,7 @@ export default function KanbanBoardTab({
   onToast,
 }: Props) {
   const [tasks, setTasks] = useState<ProjectTaskItem[]>([]);
+  const [plannerItems, setPlannerItems] = useState<PlannerLinkOption[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -55,33 +83,87 @@ export default function KanbanBoardTab({
   // 더블 클릭 UPSERT 모달 상태
   const [editingTask, setEditingTask] = useState<ProjectTaskItem | null>(null);
 
+  const selectedProjectName = useMemo(
+    () => projects.find((p) => p.id === selectedProjectId)?.name || '',
+    [projects, selectedProjectId]
+  );
+
+  const plannerMap = useMemo(
+    () => new Map(plannerItems.map((p) => [p.id, p])),
+    [plannerItems]
+  );
+
   const fetchTasks = useCallback(async () => {
     if (!selectedProjectId) {
       setTasks([]);
+      setPlannerItems([]);
       return;
     }
 
     setIsLoading(true);
     setErrorMsg('');
 
-    const { data, error } = await supabase
-      .from('project_tasks')
-      .select('*')
-      .eq('project_id', selectedProjectId)
-      .is('deleted_at', null)
-      .order('sort_order', { ascending: true })
-      .order('created_at', { ascending: true });
+    const [tasksRes, openPlannersRes] = await Promise.all([
+      supabase
+        .from('project_tasks')
+        .select('*')
+        .eq('project_id', selectedProjectId)
+        .is('deleted_at', null)
+        .order('sort_order', { ascending: true })
+        .order('created_at', { ascending: true }),
+      supabase
+        .from('planner')
+        .select(PLANNER_LINK_SELECT)
+        .is('deleted_at', null)
+        .eq('is_completed', false)
+        .order('plan_date', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(300),
+    ]);
 
-    if (error) {
-      setErrorMsg(`칸반 태스크 불러오기 실패: ${error.message}`);
-    } else {
-      setTasks(
-        (data || []).map((row) =>
-          normalizeTaskRow(row as Record<string, unknown>)
-        )
-      );
+    if (tasksRes.error) {
+      setErrorMsg(`칸반 태스크 불러오기 실패: ${tasksRes.error.message}`);
+      setIsLoading(false);
+      return;
     }
 
+    const loadedTasks = (tasksRes.data || []).map((row) =>
+      normalizeTaskRow(row as Record<string, unknown>)
+    );
+    setTasks(loadedTasks);
+
+    const openPlanners = !openPlannersRes.error
+      ? (openPlannersRes.data || []).map((row) =>
+          normalizePlannerLinkRow(row as Record<string, unknown>)
+        )
+      : [];
+
+    // 이미 연동된 플래너 중 완료되었거나 미완료 목록에 없는 항목도 함께 조회
+    const openIdSet = new Set(openPlanners.map((p) => p.id));
+    const missingLinkedIds = Array.from(
+      new Set(
+        loadedTasks
+          .map((t) => t.planner_id)
+          .filter((id): id is string => Boolean(id && !openIdSet.has(id)))
+      )
+    );
+
+    let extraLinkedPlanners: PlannerLinkOption[] = [];
+    if (missingLinkedIds.length > 0) {
+      const { data: extraData } = await supabase
+        .from('planner')
+        .select(PLANNER_LINK_SELECT)
+        .in('id', missingLinkedIds)
+        .is('deleted_at', null);
+
+      if (extraData) {
+        extraLinkedPlanners = extraData.map((row) =>
+          normalizePlannerLinkRow(row as Record<string, unknown>)
+        );
+      }
+    }
+
+    setPlannerItems([...openPlanners, ...extraLinkedPlanners]);
     setIsLoading(false);
   }, [selectedProjectId]);
 
@@ -145,7 +227,7 @@ export default function KanbanBoardTab({
     onToast('TO_DO 컬럼에 새 포스트잇이 추가되었습니다. 더블 클릭해 내용을 입력하세요.');
   };
 
-  // 드래그 종료 시 다른 컬럼 이동 및 같은 컬럼 내 순서(sort_order) 영구 반영
+  // 드래그 종료 시 다른 컬럼 이동 및 같은 컬럼 내 순서(sort_order) 영구 반영 + 플래너 양방향 완료 동기화
   const handleDropAt = async (targetStatus: KanbanStatus, targetIndex: number) => {
     const movingId = draggedTaskId;
     setDraggedTaskId(null);
@@ -257,6 +339,38 @@ export default function KanbanBoardTab({
 
     if (syncedMap.size > 0) {
       setTasks((prev) => prev.map((t) => syncedMap.get(t.id) || t));
+    }
+
+    // 연동된 플래너 항목 양방향 완료/미완료 동기화
+    if (movingTask.planner_id) {
+      const movedToDone = sourceStatus !== 'DONE' && targetStatus === 'DONE';
+      const reopenedFromDone =
+        sourceStatus === 'DONE' && targetStatus !== 'DONE';
+
+      if (movedToDone || reopenedFromDone) {
+        const nextCompleted = movedToDone;
+        const syncErr = await syncLinkedPlannerCompletion(
+          movingTask.planner_id,
+          nextCompleted
+        );
+
+        if (syncErr) {
+          setErrorMsg(`연동된 플래너 상태 동기화 실패: ${syncErr}`);
+        } else {
+          setPlannerItems((prev) =>
+            prev.map((p) =>
+              p.id === movingTask.planner_id
+                ? { ...p, is_completed: nextCompleted }
+                : p
+            )
+          );
+          onToast(
+            nextCompleted
+              ? `"${movingTask.title}" 완료 처리와 함께 연동된 플래너 일정도 완료 체크되었습니다.`
+              : `"${movingTask.title}" 재오픈과 함께 연동된 플래너 일정도 미완료로 되돌렸습니다.`
+          );
+        }
+      }
     }
   };
 
@@ -374,6 +488,9 @@ export default function KanbanBoardTab({
                           dropIndicator?.status === status &&
                           dropIndicator.index === idx + 1 &&
                           idx === colTasks.length - 1;
+                        const linkedPlanner = task.planner_id
+                          ? plannerMap.get(task.planner_id) || null
+                          : null;
 
                         return (
                           <div key={task.id} className="relative">
@@ -437,6 +554,28 @@ export default function KanbanBoardTab({
                                 </p>
                               )}
 
+                              {/* 플래너 연동 배지 */}
+                              {linkedPlanner && (
+                                <div className="mt-2 flex justify-center">
+                                  <span
+                                    className="inline-flex items-center gap-1 max-w-full px-2 py-0.5 rounded-full bg-white/75 border border-black/15 text-[10px] font-extrabold text-[#1b4d5c]"
+                                    title={`플래너 연동: ${formatPlannerOptionLabel(linkedPlanner)}`}
+                                  >
+                                    {linkedPlanner.is_completed ? (
+                                      <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                                    ) : (
+                                      <Link2 className="w-3 h-3 shrink-0" />
+                                    )}
+                                    <span className="truncate">
+                                      플래너 {linkedPlanner.plan_date.slice(5)}
+                                      {linkedPlanner.content?.trim()
+                                        ? ` · ${linkedPlanner.content.trim()}`
+                                        : ''}
+                                    </span>
+                                  </span>
+                                </div>
+                              )}
+
                               {/* 마감 기한 (DONE은 완료 시간 출력) */}
                               <div className="mt-2.5 pt-2 border-t border-black/10 text-[11px] font-mono font-bold text-slate-700">
                                 {status === 'DONE'
@@ -488,13 +627,15 @@ export default function KanbanBoardTab({
       )}
 
       <p className="text-[11px] font-semibold text-slate-400 text-right">
-        Tip: 포스트잇을 드래그해 컬럼 간 이동 또는 위·아래 우선순위 순서를 변경할 수 있고, 더블 클릭하면 상세 내용을 편집할 수 있습니다.
+        Tip: 포스트잇을 더블 클릭해 플래너 일정을 연동하면 DONE 이동 시 플래너도 자동 완료(재오픈 시 미완료) 처리됩니다.
       </p>
 
       {/* 포스트잇 더블 클릭 UPSERT 모달 */}
       {editingTask && (
         <TaskFormModal
           task={editingTask}
+          projectName={selectedProjectName}
+          plannerItems={plannerItems}
           onClose={() => setEditingTask(null)}
           onSaved={(msg) => {
             setEditingTask(null);
@@ -512,10 +653,14 @@ export default function KanbanBoardTab({
  * ========================================================= */
 function TaskFormModal({
   task,
+  projectName,
+  plannerItems,
   onClose,
   onSaved,
 }: {
   task: ProjectTaskItem;
+  projectName: string;
+  plannerItems: PlannerLinkOption[];
   onClose: () => void;
   onSaved: (msg: string) => void;
 }) {
@@ -527,11 +672,43 @@ function TaskFormModal({
   const [taskType, setTaskType] = useState<TaskType>(task.task_type);
   const [priority, setPriority] = useState<TaskPriority>(task.priority);
   const [dueDate, setDueDate] = useState(task.due_date || '');
+  const [plannerId, setPlannerId] = useState(task.planner_id || '');
+  const [showAllPlanners, setShowAllPlanners] = useState(false);
   const [tagsText, setTagsText] = useState(task.tags.join(', '));
 
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  // #프로젝트 또는 현재 프로젝트명 태그가 붙은 미완료 플래너 vs 전체 미완료 플래너
+  const { taggedOptions, allOpenOptions } = useMemo(() => {
+    const normalizedProj = projectName.trim().toLowerCase();
+    const isProjectTagged = (p: PlannerLinkOption) =>
+      p.tags.some((t) => {
+        const clean = t.trim().replace(/^#+/, '').toLowerCase();
+        return (
+          clean === '프로젝트' ||
+          (normalizedProj !== '' && clean === normalizedProj)
+        );
+      });
+
+    const openList = plannerItems.filter((p) => !p.is_completed);
+    const taggedList = openList.filter(isProjectTagged);
+
+    return {
+      taggedOptions: taggedList,
+      allOpenOptions: openList,
+    };
+  }, [plannerItems, projectName]);
+
+  const selectablePlanners = useMemo(() => {
+    const base = showAllPlanners ? allOpenOptions : taggedOptions;
+    if (plannerId && !base.some((p) => p.id === plannerId)) {
+      const currentLinked = plannerItems.find((p) => p.id === plannerId);
+      if (currentLinked) return [currentLinked, ...base];
+    }
+    return base;
+  }, [showAllPlanners, allOpenOptions, taggedOptions, plannerId, plannerItems]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -539,6 +716,10 @@ function TaskFormModal({
 
     const trimmedTitle = title.trim();
     if (!trimmedTitle) return setErrorMsg('태스크 제목을 입력하세요.');
+
+    if (dueDate && !isValidFourDigitDate(dueDate)) {
+      return setErrorMsg('마감 기한을 올바른 4자리 연도(YYYY-MM-DD)로 입력하세요.');
+    }
 
     const cleanTags = Array.from(
       new Set(
@@ -548,6 +729,8 @@ function TaskFormModal({
           .filter(Boolean)
       )
     );
+
+    const nextPlannerId = plannerId || null;
 
     setIsSaving(true);
     const { error } = await supabase
@@ -559,17 +742,45 @@ function TaskFormModal({
         task_type: taskType,
         priority,
         due_date: dueDate || null,
+        planner_id: nextPlannerId,
         tags: cleanTags,
       })
       .eq('id', task.id);
-    setIsSaving(false);
 
     if (error) {
+      setIsSaving(false);
       setErrorMsg(`태스크 저장 실패: ${error.message}`);
       return;
     }
 
-    onSaved(`"${trimmedTitle}" 태스크가 저장되었습니다.`);
+    // 연동된 플래너 항목 양방향 완료/미완료 동기화
+    let syncNote = '';
+    if (nextPlannerId) {
+      const becameDone =
+        boardStatus === 'DONE' &&
+        (task.board_status !== 'DONE' || nextPlannerId !== task.planner_id);
+      const reopenedFromDone =
+        task.board_status === 'DONE' && boardStatus !== 'DONE';
+
+      if (becameDone || reopenedFromDone) {
+        const nextCompleted = becameDone;
+        const syncErr = await syncLinkedPlannerCompletion(
+          nextPlannerId,
+          nextCompleted
+        );
+        if (syncErr) {
+          setIsSaving(false);
+          setErrorMsg(`태스크는 저장되었으나 플래너 동기화 실패: ${syncErr}`);
+          return;
+        }
+        syncNote = nextCompleted
+          ? ' (연동된 플래너 일정 완료 처리)'
+          : ' (연동된 플래너 일정 미완료로 복구)';
+      }
+    }
+
+    setIsSaving(false);
+    onSaved(`"${trimmedTitle}" 태스크가 저장되었습니다.${syncNote}`);
   };
 
   const handleDelete = async () => {
@@ -592,8 +803,8 @@ function TaskFormModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-[1px] flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden">
-        <div className="bg-[#1b4d5c] text-white px-5 py-4 flex items-center justify-between">
+      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden">
+        <div className="bg-[#1b4d5c] text-white px-5 py-4 flex items-center justify-between shrink-0">
           <h3 className="text-base font-extrabold">칸반 태스크 편집</h3>
           <button
             type="button"
@@ -604,7 +815,7 @@ function TaskFormModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="overflow-y-auto p-5 space-y-4">
           {errorMsg && (
             <div className="flex items-start gap-2 bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold p-3 rounded-xl">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -697,11 +908,53 @@ function TaskFormModal({
               </label>
               <input
                 type="date"
+                min="1900-01-01"
+                max="9999-12-31"
                 value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
+                onChange={(e) =>
+                  setDueDate(sanitizeFourDigitDate(e.target.value))
+                }
                 className="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-bold"
               />
             </div>
+          </div>
+
+          {/* 플래너 일정 연동 */}
+          <div className="bg-sky-50/70 border border-sky-200 rounded-xl p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="inline-flex items-center gap-1 text-xs font-extrabold text-[#1b4d5c]">
+                <Link2 className="w-3.5 h-3.5" /> 플래너 일정 연동 (선택)
+              </label>
+              <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={showAllPlanners}
+                  onChange={(e) => setShowAllPlanners(e.target.checked)}
+                  className="w-3.5 h-3.5 accent-[#1b4d5c]"
+                />
+                전체 미완료 보기 ({allOpenOptions.length})
+              </label>
+            </div>
+
+            <select
+              value={plannerId}
+              onChange={(e) => setPlannerId(e.target.value)}
+              className="w-full border border-sky-300 rounded-lg px-2.5 py-2 text-xs font-semibold bg-white outline-none focus:border-[#1b4d5c]"
+            >
+              <option value="">연동 안 함</option>
+              {selectablePlanners.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {formatPlannerOptionLabel(p)}
+                </option>
+              ))}
+            </select>
+
+            <p className="text-[11px] text-slate-500 leading-snug">
+              {showAllPlanners
+                ? '미완료된 전체 플래너 일정을 표시 중입니다.'
+                : `#프로젝트${projectName ? ` / #${projectName}` : ''} 태그가 붙은 미완료 일정 ${taggedOptions.length}건을 표시 중입니다.`}
+              {' '}DONE 이동 시 플래너가 완료 처리되며, 되돌리면 미완료로 복구됩니다.
+            </p>
           </div>
 
           <div>
