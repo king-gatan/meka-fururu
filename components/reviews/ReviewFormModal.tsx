@@ -415,6 +415,8 @@ export default function ReviewFormModal({
                   <input
                     type="date"
                     value={writtenDate}
+                    min="1900-01-01"
+                    max="9999-12-31"
                     onChange={(e) => setWrittenDate(e.target.value)}
                     required
                     className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold"

@@ -485,6 +485,8 @@ export default function RoutineModal({
                 <input
                   type="date"
                   value={startDate}
+                  min="1900-01-01"
+                  max="9999-12-31"
                   onChange={(e) => setStartDate(e.target.value)}
                   required
                   className="w-full border border-slate-300 bg-white rounded-lg px-2.5 py-1.5 text-xs font-semibold"
@@ -497,6 +499,8 @@ export default function RoutineModal({
                 <input
                   type="date"
                   value={endDate}
+                  min="1900-01-01"
+                  max="9999-12-31"
                   onChange={(e) => setEndDate(e.target.value)}
                   className="w-full border border-slate-300 bg-white rounded-lg px-2.5 py-1.5 text-xs font-semibold"
                 />

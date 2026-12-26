@@ -188,6 +188,8 @@ export default function TaskDetailModal({
               </label>
               <input
                 type="date"
+                min="1900-01-01" 
+                max="9999-12-31"
                 value={planDate}
                 onChange={(e) => setPlanDate(e.target.value)}
                 required

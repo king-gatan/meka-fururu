@@ -215,6 +215,8 @@ export default function BugFormModal({
               <input
                 type="date"
                 value={loggedDate}
+                min="1900-01-01"
+                max="9999-12-31"
                 onChange={(e) => handleLoggedDateChange(e.target.value)}
                 required
                 className="w-full border border-stone-300 bg-white rounded-xl px-2.5 py-2 text-xs font-bold"
@@ -229,6 +231,7 @@ export default function BugFormModal({
                 type="date"
                 value={lastOccurredDate}
                 min={loggedDate || undefined}
+                max="9999-12-31"
                 onChange={(e) => setLastOccurredDate(e.target.value)}
                 className="w-full border border-stone-300 bg-white rounded-xl px-2.5 py-2 text-xs font-bold"
               />

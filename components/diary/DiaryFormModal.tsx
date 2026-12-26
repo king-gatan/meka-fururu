@@ -226,6 +226,8 @@ export default function DiaryFormModal({
                 <input
                   type="date"
                   value={diaryDate}
+                  min="1900-01-01"
+                  max="9999-12-31"
                   onChange={(e) => setDiaryDate(e.target.value)}
                   required
                   className="w-full border border-[#d4c5ad] bg-white rounded-xl px-3 py-2 text-xs font-mono font-bold text-[#2b2017]"

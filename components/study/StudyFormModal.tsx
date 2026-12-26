@@ -440,6 +440,8 @@ export default function StudyFormModal({
                 <input
                   type="date"
                   value={studyDate}
+                  min="1900-01-01"
+                  max="9999-12-31"
                   onChange={(e) => setStudyDate(e.target.value)}
                   required
                   className="w-full border border-neutral-300 rounded-xl px-2.5 py-2 text-xs font-mono font-bold"
@@ -782,6 +784,7 @@ export default function StudyFormModal({
                     type="date"
                     value={nextReviewDate}
                     min={studyDate || undefined}
+                    max="9999-12-31"
                     onChange={(e) => setNextReviewDate(e.target.value)}
                     className="w-full border border-neutral-300 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold"
                   />
