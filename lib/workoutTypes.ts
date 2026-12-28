@@ -170,6 +170,28 @@ export const BODY_PART_BADGE_CLASS: Record<BodyPartMajor, string> = {
   기타: 'bg-slate-100 text-slate-600 border-slate-200',
 };
 
+/** 4자리 연도 입력 보정 (YYYY-MM-DD) */
+export function sanitizeFourDigitDate(raw: string): string {
+  if (!raw) return '';
+  const parts = raw.split('-');
+  if (parts[0] && parts[0].length > 4) {
+    parts[0] = parts[0].slice(0, 4);
+  }
+  return parts.join('-');
+}
+
+/** 4자리 연도(YYYY-MM-DD, 1900~9999) 유효성 검증 */
+export function isValidFourDigitDate(value: string): boolean {
+  if (!value) return false;
+  const parts = value.split('-');
+  if (parts.length !== 3) return false;
+  const [y, m, d] = parts;
+  if (y.length !== 4 || m.length !== 2 || d.length !== 2) return false;
+  const yearNum = Number(y);
+  if (Number.isNaN(yearNum) || yearNum < 1900 || yearNum > 9999) return false;
+  return !Number.isNaN(Date.parse(value));
+}
+
 /** Supabase Storage (meka-fururu/exercise/{id}.jpg) 공개 URL 생성 */
 export function getExerciseImageUrl(exerciseId: string): string {
   const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';

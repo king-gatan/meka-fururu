@@ -21,6 +21,8 @@ import {
   type WorkoutSetDetail,
   LOCATION_TYPES,
   CONDITION_META,
+  sanitizeFourDigitDate,
+  isValidFourDigitDate,
   formatCleanNumber,
   makeSafeDeletedAt,
 } from '@/lib/workoutTypes';
@@ -220,7 +222,7 @@ export default function WorkoutFormModal({
 
   // 추가 모드: 선택한 날짜·장소에 이미 세션이 있으면 안내 표시 및 메타 자동 채우기
   useEffect(() => {
-    if (isEdit || !workoutDate) return;
+    if (isEdit || !isValidFourDigitDate(workoutDate)) return;
     let cancelled = false;
 
     const checkExistingSession = async () => {
@@ -427,7 +429,9 @@ export default function WorkoutFormModal({
     e.preventDefault();
     setErrorMsg('');
 
-    if (!workoutDate) return setErrorMsg('운동 날짜를 선택하세요.');
+    if (!isValidFourDigitDate(workoutDate)) {
+      return setErrorMsg('운동 날짜를 올바른 4자리 연도(YYYY-MM-DD)로 입력하세요.');
+    }
 
     const parsedSessionDur =
       sessionDurationMin.trim() !== ''
@@ -683,8 +687,12 @@ export default function WorkoutFormModal({
                   </label>
                   <input
                     type="date"
+                    min="1900-01-01"
+                    max="9999-12-31"
                     value={workoutDate}
-                    onChange={(e) => setWorkoutDate(e.target.value)}
+                    onChange={(e) =>
+                      setWorkoutDate(sanitizeFourDigitDate(e.target.value))
+                    }
                     required
                     className="w-full border border-slate-300 bg-white rounded-lg px-2.5 py-1.5 text-xs font-bold"
                   />

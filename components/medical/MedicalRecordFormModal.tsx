@@ -22,6 +22,9 @@ import {
   MEDICAL_VISIT_TYPES,
   DISCHARGE_ALLOWED_TYPES,
   INSURANCE_CLAIM_STATUSES,
+  sanitizeFourDigitDate,
+  sanitizeFourDigitDateTime,
+  isValidFourDigitDate,
   toKstDatetimeLocal,
 } from '@/lib/medicalTypes';
 
@@ -161,12 +164,18 @@ export default function MedicalRecordFormModal({
     const trimmedHospital = hospitalName.trim();
     const trimmedReason = visitReason.trim();
 
-    if (!visitDate) return setErrorMsg('진료일을 선택하세요.');
+    if (!isValidFourDigitDate(visitDate)) {
+      return setErrorMsg('진료일을 올바른 4자리 연도(YYYY-MM-DD)로 입력하세요.');
+    }
     if (!trimmedHospital) return setErrorMsg('진료처(병원명)를 입력하세요.');
     if (!trimmedReason) return setErrorMsg('방문 목적(주요 증상)을 입력하세요.');
 
     const finalDischargeDate =
       canUseDischargeDate && dischargeDate ? dischargeDate : null;
+
+    if (finalDischargeDate && !isValidFourDigitDate(finalDischargeDate)) {
+      return setErrorMsg('퇴원일을 올바른 4자리 연도(YYYY-MM-DD)로 입력하세요.');
+    }
 
     if (finalDischargeDate && finalDischargeDate < visitDate) {
       return setErrorMsg('퇴원일은 진료일(입원일)보다 빠를 수 없습니다.');
@@ -175,6 +184,11 @@ export default function MedicalRecordFormModal({
     const baseDate = finalDischargeDate || visitDate;
     if (nextVisitAt) {
       const nextDatePart = nextVisitAt.slice(0, 10);
+      if (!isValidFourDigitDate(nextDatePart)) {
+        return setErrorMsg(
+          '다음 방문 예정일시를 올바른 4자리 연도(YYYY-MM-DD)로 입력하세요.'
+        );
+      }
       if (nextDatePart < baseDate) {
         return setErrorMsg(
           `다음 방문 예정일(${nextDatePart})은 기준일(${baseDate})보다 빠를 수 없습니다.`
@@ -251,6 +265,13 @@ export default function MedicalRecordFormModal({
 
   // 자기 자신은 이전 진료 연결 후보에서 제외
   const parentCandidates = allRecords.filter((r) => r.id !== initialRecord?.id);
+  const validVisitMin = isValidFourDigitDate(visitDate)
+    ? visitDate
+    : '1900-01-01';
+  const nextVisitBaseDate =
+    canUseDischargeDate && isValidFourDigitDate(dischargeDate)
+      ? dischargeDate
+      : validVisitMin;
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-5">
@@ -288,8 +309,12 @@ export default function MedicalRecordFormModal({
               </label>
               <input
                 type="date"
+                min="1900-01-01"
+                max="9999-12-31"
                 value={visitDate}
-                onChange={(e) => setVisitDate(e.target.value)}
+                onChange={(e) =>
+                  setVisitDate(sanitizeFourDigitDate(e.target.value))
+                }
                 required
                 className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold"
               />
@@ -417,9 +442,12 @@ export default function MedicalRecordFormModal({
                   <input
                     type="date"
                     value={canUseDischargeDate ? dischargeDate : ''}
-                    min={visitDate || undefined}
+                    min={validVisitMin}
+                    max="9999-12-31"
                     disabled={!canUseDischargeDate}
-                    onChange={(e) => setDischargeDate(e.target.value)}
+                    onChange={(e) =>
+                      setDischargeDate(sanitizeFourDigitDate(e.target.value))
+                    }
                     className="w-full border border-slate-300 bg-white rounded-lg px-2.5 py-2 text-xs font-semibold disabled:bg-slate-100 disabled:text-slate-400"
                   />
                 </div>
@@ -465,8 +493,12 @@ export default function MedicalRecordFormModal({
                   </label>
                   <input
                     type="datetime-local"
+                    min={`${nextVisitBaseDate}T00:00`}
+                    max="9999-12-31T23:59"
                     value={nextVisitAt}
-                    onChange={(e) => setNextVisitAt(e.target.value)}
+                    onChange={(e) =>
+                      setNextVisitAt(sanitizeFourDigitDateTime(e.target.value))
+                    }
                     className="w-full border border-slate-300 bg-white rounded-lg px-2.5 py-2 text-xs font-semibold"
                   />
                 </div>
