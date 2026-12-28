@@ -269,6 +269,25 @@ export const IGNORED_FILE_NAMES = new Set([
   'yarn.lock',
   'pnpm-lock.yaml',
   'poetry.lock',
+  'next-env.d.ts',
+]);
+
+export const ALLOWED_ENV_EXAMPLES = new Set([
+  '.env.example',
+  '.env.sample',
+  '.env.template',
+]);
+
+export const IGNORED_TEMP_EXTS = new Set([
+  '.bak',
+  '.tmp',
+  '.temp',
+  '.orig',
+  '.rej',
+  '.swp',
+  '.swo',
+  '.log',
+  '.tsbuildinfo',
 ]);
 
 export const IGNORED_BINARY_EXTS = new Set([
@@ -326,6 +345,38 @@ export const IGNORED_BINARY_EXTS = new Set([
   '.onnx',
   '.safetensors',
   '.bin',
+]);
+
+/** 목록에는 표시하되 기본 체크 해제(CONFIG 배지)할 보일러플레이트·설정 파일 */
+export const BOILERPLATE_CONFIG_FILES = new Set([
+  'tsconfig.json',
+  'jsconfig.json',
+  'agents.md',
+  'postcss.config.mjs',
+  'postcss.config.js',
+  'postcss.config.cjs',
+  'postcss.config.ts',
+  'eslint.config.mjs',
+  'eslint.config.js',
+  'eslint.config.cjs',
+  'eslint.config.ts',
+  '.eslintrc',
+  '.eslintrc.json',
+  '.eslintrc.js',
+  '.eslintrc.cjs',
+  '.eslintignore',
+  '.prettierrc',
+  '.prettierrc.json',
+  '.prettierrc.js',
+  '.prettierrc.cjs',
+  '.prettierignore',
+  '.gitignore',
+  '.gitattributes',
+  '.editorconfig',
+  '.npmrc',
+  '.nvmrc',
+  'vite-env.d.ts',
+  'components.json',
 ]);
 
 const ENTRY_FILE_PRIORITY = [
@@ -386,7 +437,13 @@ export function joinCodeFilePath(dirPath: string, fileName: string): string {
   return cleanDir ? `${cleanDir}/${cleanFile}` : cleanFile;
 }
 
-/** 로컬 폴더 임포트 시 제외해야 할 상대 경로 판별 */
+/** 보일러플레이트·설정 파일 여부 판별 (목록 노출 + 기본 체크 해제 대상) */
+export function isBoilerplateConfigFile(filePath: string): boolean {
+  const { baseName } = splitCodeFilePath(filePath);
+  return BOILERPLATE_CONFIG_FILES.has(baseName.toLowerCase());
+}
+
+/** 로컬 폴더 임포트 시 완전 제외해야 할 상대 경로 판별 */
 export function shouldSkipRelativePath(relPath: string): boolean {
   const normalized = normalizeCodeFilePath(relPath);
   if (!normalized) return true;
@@ -394,6 +451,14 @@ export function shouldSkipRelativePath(relPath: string): boolean {
   const fileNameLower = segments[segments.length - 1].toLowerCase();
 
   if (IGNORED_FILE_NAMES.has(fileNameLower)) return true;
+
+  // 보안상 실제 .env 파일은 자동 제외 (.env.example / .sample / .template만 허용)
+  if (
+    (fileNameLower === '.env' || fileNameLower.startsWith('.env.')) &&
+    !ALLOWED_ENV_EXAMPLES.has(fileNameLower)
+  ) {
+    return true;
+  }
 
   for (let i = 0; i < segments.length - 1; i++) {
     if (IGNORED_DIR_NAMES.has(segments[i].toLowerCase())) {
@@ -404,7 +469,9 @@ export function shouldSkipRelativePath(relPath: string): boolean {
   const dotIdx = fileNameLower.lastIndexOf('.');
   if (dotIdx >= 0) {
     const ext = fileNameLower.slice(dotIdx);
-    if (IGNORED_BINARY_EXTS.has(ext)) return true;
+    if (IGNORED_TEMP_EXTS.has(ext) || IGNORED_BINARY_EXTS.has(ext)) {
+      return true;
+    }
   }
 
   return false;
@@ -533,6 +600,7 @@ export function detectPrimaryLanguageFromFiles(
   const validSet = new Set<string>(PROGRAM_LANGUAGES);
 
   for (const p of paths) {
+    if (isBoilerplateConfigFile(p)) continue;
     const detected = detectLanguageFromFileName(p, '기타');
     if (detected === 'JSON/YAML' || detected === '기타') continue;
     if (validSet.has(detected)) {

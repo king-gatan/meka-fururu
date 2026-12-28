@@ -1,710 +1,226 @@
-export const PROGRAM_TYPES = [
-  '자동화·봇',
-  '크롤러·스크래퍼',
-  '파일·데이터처리',
-  'CLI유틸리티',
-  '웹·API서버',
-  '데이터분석·AI',
-  'DB·SQL스크립트',
-  '스니펫·템플릿',
+export const PROJECT_TYPES = [
+  '개발',
+  '데이터·AI',
+  '자동화',
+  '콘텐츠',
+  '학습',
   '기타',
 ] as const;
 
-export const PROGRAM_STATUSES = [
-  '개발예정',
-  '개발중',
-  '운영중',
-  '일시중지',
-  '보관',
+export const PROJECT_STATUSES = [
+  '미시작',
+  '진행중',
+  '완료',
+  '유지보수',
+  '보류',
   '폐기',
 ] as const;
 
-export const PROGRAM_LANGUAGES = [
-  'Python',
-  'JavaScript',
-  'TypeScript',
-  'SQL',
-  'C',
-  'C++',
-  'Java',
-  'Shell/Bash',
-  'PowerShell',
-  'HTML/CSS',
+export const KANBAN_STATUSES = [
+  'TO_DO',
+  'IN_PROGRESS',
+  'IN_REVIEW',
+  'DONE',
+] as const;
+
+export const TASK_TYPES = [
+  '기획·설계',
+  '기능',
+  '버그',
+  '리팩토링',
+  '유지보수',
+  '문서',
   '기타',
 ] as const;
 
-export const CODE_LANGUAGES = [
-  'Python',
-  'JavaScript',
-  'TypeScript',
-  'SQL',
-  'C',
-  'C++',
-  'Java',
-  'Shell/Bash',
-  'PowerShell',
-  'HTML/CSS',
-  'JSON/YAML',
+export const TASK_PRIORITIES = ['낮음', '보통', '높음', '긴급'] as const;
+
+export const TS_SEVERITIES = ['낮음', '보통', '높음', '치명적'] as const;
+
+export const TS_STATUSES = [
+  '미해결',
+  '해결중',
+  '해결완료',
+  '우회적용',
+] as const;
+
+export const PROJECT_LOG_TYPES = [
+  '회고',
+  '유지보수',
+  '릴리즈',
+  '의사결정',
+  '마일스톤',
   '기타',
 ] as const;
 
-export const EXECUTION_TYPES = [
-  '수동실행',
-  '스케줄러',
-  '상시데몬',
-  '웹·API',
-  '이벤트·웹훅',
-  '라이브러리·모듈',
-] as const;
+export type ProjectType = (typeof PROJECT_TYPES)[number];
+export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
+export type KanbanStatus = (typeof KANBAN_STATUSES)[number];
+export type TaskType = (typeof TASK_TYPES)[number];
+export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+export type TsSeverity = (typeof TS_SEVERITIES)[number];
+export type TsStatus = (typeof TS_STATUSES)[number];
+export type ProjectLogType = (typeof PROJECT_LOG_TYPES)[number];
 
-export const RUN_STATUSES = ['성공', '부분성공', '실패', '중단'] as const;
-
-export const TRIGGER_SOURCES = ['수동', '스케줄러', '웹훅', '기타'] as const;
-
-export type ProgramType = (typeof PROGRAM_TYPES)[number];
-export type ProgramStatus = (typeof PROGRAM_STATUSES)[number];
-export type ProgramLanguage = (typeof PROGRAM_LANGUAGES)[number];
-export type CodeLanguage = (typeof CODE_LANGUAGES)[number];
-export type ExecutionType = (typeof EXECUTION_TYPES)[number];
-export type RunStatus = (typeof RUN_STATUSES)[number];
-export type TriggerSource = (typeof TRIGGER_SOURCES)[number];
-export type CrtTheme = 'green' | 'amber';
-
-export type ProjectOption = {
+export type ProjectItem = {
   id: string;
-  name: string;
-  status: string;
-};
-
-/** v_program_summary + programs(description, usage_guide) 통합 타입 */
-export type ProgramSummaryItem = {
-  id: string;
-  project_id: string | null;
-  linked_project_name: string | null;
   name: string;
   summary: string | null;
-  program_type: ProgramType;
-  status: ProgramStatus;
-  primary_language: ProgramLanguage;
+  project_type: ProjectType;
+  status: ProjectStatus;
+  start_date: string | null;
+  target_end_date: string | null;
+  end_date: string | null;
+  progress_pct: number;
+  overview: string | null;
+  goals: string | null;
+  expected_effects: string | null;
+  retrospective: string | null;
+  maintenance_guide: string | null;
   tech_stack: string[];
-  execution_type: ExecutionType;
-  schedule_expr: string | null;
-  host_environment: string | null;
-  runtime_env: string | null;
-  local_path: string | null;
-  entry_point: string | null;
-  repo_url: string | null;
-  env_var_keys: string[];
-  description: string | null;
-  usage_guide: string | null;
-  is_favorite: boolean;
-  latest_file_count: number;
-  total_line_count: number;
-  total_run_count: number;
-  success_run_count: number;
-  last_run_at: string | null;
-  last_run_status: RunStatus | null;
+  links: Record<string, string>;
+  is_pinned: boolean;
   tags: string[];
   created_at: string;
   updated_at: string;
+  deleted_at: string | null;
 };
 
-export type ProgramCodeItem = {
+export type ProjectTaskItem = {
   id: string;
-  program_id: string;
-  file_name: string; // 상대 경로 포함 (예: core/main_window.py)
-  language: CodeLanguage;
-  version: string;
-  is_entry_file: boolean;
-  is_latest: boolean;
-  source_code: string;
-  code_hash: string;
-  line_count: number;
-  changelog: string | null;
+  project_id: string;
+  planner_id: string | null;
+  title: string;
+  description: string | null;
+  board_status: KanbanStatus;
+  task_type: TaskType;
+  priority: TaskPriority;
+  sort_order: number;
+  due_date: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  tags: string[];
   created_at: string;
   updated_at: string;
+  deleted_at: string | null;
 };
 
-export type ProgramRunLogItem = {
+/** 칸반 태스크 ↔ 플래너 연동용 경량 타입 */
+export type PlannerLinkOption = {
   id: string;
-  program_id: string;
-  code_version: string | null;
-  run_status: RunStatus;
-  trigger_source: TriggerSource;
-  started_at: string;
-  finished_at: string | null;
-  duration_sec: number | null;
-  processed_count: number | null;
-  summary: string | null;
+  content: string | null;
+  plan_scope: 'DAY' | 'WEEK' | 'MONTH';
+  plan_date: string;
+  is_completed: boolean;
+  tags: string[];
+};
+
+export type ProjectTroubleshootingItem = {
+  id: string;
+  project_id: string;
+  task_id: string | null;
+  occurred_date: string;
+  title: string;
+  severity: TsSeverity;
+  status: TsStatus;
+  symptom: string;
+  root_cause: string | null;
+  solution: string | null;
+  prevention: string | null;
+  reference_urls: string[];
+  tags: string[];
+  resolved_at: string | null;
   created_at: string;
   updated_at: string;
+  deleted_at: string | null;
 };
 
-/** 로컬 폴더 스캔 결과 단일 파일 타입 */
-export type RawScannedFile = {
-  rawRelativePath: string;
+export type ProjectLogItem = {
+  id: string;
+  project_id: string;
+  log_date: string;
+  log_type: ProjectLogType;
+  version: string | null;
+  title: string;
   content: string;
-  lineCount: number;
+  tags: string[];
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
 };
 
-/** CRT GREEN / AMBER 컬러 토큰 (Tailwind JIT 안전 정적 클래스) */
-export const CRT_THEME_STYLES: Record<
-  CrtTheme,
-  {
-    label: string;
-    screenBg: string;
-    panelBg: string;
-    panelAltBg: string;
-    border: string;
-    borderStrong: string;
-    text: string;
-    textBright: string;
-    textDim: string;
-    accentBg: string;
-    accentHoverBg: string;
-    accentText: string;
-    chipBg: string;
-    rowHover: string;
-    inputBg: string;
-    focusBorder: string;
-    ledColor: string;
-    glowColor: string;
-    scanlineColor: string;
-  }
+/** 트러블슈팅 심각도별 행(row) 폰트 색상 */
+export const TS_SEVERITY_ROW_COLOR: Record<TsSeverity, string> = {
+  낮음: 'text-slate-400',
+  보통: 'text-slate-800',
+  높음: 'text-orange-600',
+  치명적: 'text-rose-600',
+};
+
+export const TS_SEVERITY_BADGE_CLASS: Record<TsSeverity, string> = {
+  낮음: 'bg-slate-100 text-slate-500 border-slate-200',
+  보통: 'bg-slate-100 text-slate-700 border-slate-300',
+  높음: 'bg-orange-50 text-orange-700 border-orange-200',
+  치명적: 'bg-rose-50 text-rose-700 border-rose-200',
+};
+
+export const TS_STATUS_BADGE_CLASS: Record<TsStatus, string> = {
+  미해결: 'bg-rose-50 text-rose-700 border-rose-200',
+  해결중: 'bg-amber-50 text-amber-800 border-amber-200',
+  해결완료: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  우회적용: 'bg-sky-50 text-sky-700 border-sky-200',
+};
+
+export const PROJECT_STATUS_BADGE_CLASS: Record<ProjectStatus, string> = {
+  미시작: 'bg-slate-100 text-slate-600',
+  진행중: 'bg-sky-100 text-sky-800',
+  완료: 'bg-emerald-100 text-emerald-800',
+  유지보수: 'bg-indigo-100 text-indigo-800',
+  보류: 'bg-amber-100 text-amber-800',
+  폐기: 'bg-rose-100 text-rose-700',
+};
+
+export const PROJECT_LOG_TYPE_BADGE: Record<ProjectLogType, string> = {
+  회고: 'bg-violet-50 text-violet-700 border-violet-200',
+  유지보수: 'bg-sky-50 text-sky-700 border-sky-200',
+  릴리즈: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  의사결정: 'bg-amber-50 text-amber-800 border-amber-200',
+  마일스톤: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  기타: 'bg-slate-100 text-slate-600 border-slate-200',
+};
+
+/** 칸반 컬럼별 포스트잇 색상 */
+export const KANBAN_STICKY_STYLES: Record<
+  KanbanStatus,
+  { bg: string; border: string; fold: string; label: string }
 > = {
-  green: {
-    label: 'P31 GREEN',
-    screenBg: 'bg-[#07110b]',
-    panelBg: 'bg-[#0b1911]',
-    panelAltBg: 'bg-[#0e2116]',
-    border: 'border-emerald-500/30',
-    borderStrong: 'border-emerald-400/70',
-    text: 'text-emerald-300',
-    textBright: 'text-emerald-200',
-    textDim: 'text-emerald-500/75',
-    accentBg: 'bg-emerald-500',
-    accentHoverBg: 'hover:bg-emerald-400',
-    accentText: 'text-[#051109]',
-    chipBg: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
-    rowHover: 'hover:bg-emerald-500/10',
-    inputBg: 'bg-[#050d08]',
-    focusBorder: 'focus:border-emerald-400',
-    ledColor: 'bg-emerald-400 shadow-[0_0_8px_#34d399]',
-    glowColor: '0 0 10px rgba(52, 211, 153, 0.45)',
-    scanlineColor: 'rgba(16, 185, 129, 0.055)',
+  TO_DO: {
+    bg: '#fff566',
+    border: '#2c3e50',
+    fold: '#e5d83b',
+    label: 'TO_DO',
   },
-  amber: {
-    label: 'P3 AMBER',
-    screenBg: 'bg-[#120d06]',
-    panelBg: 'bg-[#1a1309]',
-    panelAltBg: 'bg-[#23190c]',
-    border: 'border-amber-500/30',
-    borderStrong: 'border-amber-400/70',
-    text: 'text-amber-300',
-    textBright: 'text-amber-200',
-    textDim: 'text-amber-500/75',
-    accentBg: 'bg-amber-400',
-    accentHoverBg: 'hover:bg-amber-300',
-    accentText: 'text-[#140d04]',
-    chipBg: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
-    rowHover: 'hover:bg-amber-500/10',
-    inputBg: 'bg-[#0c0904]',
-    focusBorder: 'focus:border-amber-400',
-    ledColor: 'bg-amber-400 shadow-[0_0_8px_#fbbf24]',
-    glowColor: '0 0 10px rgba(251, 191, 36, 0.45)',
-    scanlineColor: 'rgba(245, 158, 11, 0.055)',
+  IN_PROGRESS: {
+    bg: '#fcd5be',
+    border: '#2c3e50',
+    fold: '#e6b496',
+    label: 'IN_PROGRESS',
+  },
+  IN_REVIEW: {
+    bg: '#c7f2cc',
+    border: '#2c3e50',
+    fold: '#9fd9a6',
+    label: 'IN_REVIEW',
+  },
+  DONE: {
+    bg: '#a8e3ff',
+    border: '#2c3e50',
+    fold: '#7ac7ec',
+    label: 'DONE',
   },
 };
 
-export const PROGRAM_STATUS_BADGE: Record<ProgramStatus, string> = {
-  개발예정: 'bg-slate-800/80 text-slate-300 border-slate-600/60',
-  개발중: 'bg-sky-950/90 text-sky-300 border-sky-500/50',
-  운영중: 'bg-emerald-950/90 text-emerald-300 border-emerald-500/60',
-  일시중지: 'bg-amber-950/90 text-amber-300 border-amber-500/50',
-  보관: 'bg-indigo-950/90 text-indigo-300 border-indigo-500/50',
-  폐기: 'bg-rose-950/90 text-rose-300 border-rose-500/50',
-};
-
-export const RUN_STATUS_BADGE: Record<RunStatus, string> = {
-  성공: 'bg-emerald-950/90 text-emerald-300 border-emerald-500/60',
-  부분성공: 'bg-amber-950/90 text-amber-300 border-amber-500/60',
-  실패: 'bg-rose-950/90 text-rose-300 border-rose-500/60',
-  중단: 'bg-slate-800/90 text-slate-300 border-slate-500/60',
-};
-
-/** 로컬 폴더 임포트/동기화 공통 제한 및 자동 제외 규칙 */
-export const MAX_IMPORT_FILE_BYTES = 512 * 1024; // 512KB
-
-export const IGNORED_DIR_NAMES = new Set([
-  '.git',
-  '.svn',
-  '.hg',
-  'node_modules',
-  '__pycache__',
-  '.venv',
-  'venv',
-  'env',
-  '.next',
-  '.nuxt',
-  'dist',
-  'build',
-  'out',
-  '.cache',
-  '.idea',
-  '.vscode',
-  '.pytest_cache',
-  '.mypy_cache',
-  '.ruff_cache',
-  'coverage',
-  'target',
-  'bin',
-  'obj',
-]);
-
-export const IGNORED_FILE_NAMES = new Set([
-  '.ds_store',
-  'thumbs.db',
-  'desktop.ini',
-  'package-lock.json',
-  'yarn.lock',
-  'pnpm-lock.yaml',
-  'poetry.lock',
-  'next-env.d.ts',
-]);
-
-export const ALLOWED_ENV_EXAMPLES = new Set([
-  '.env.example',
-  '.env.sample',
-  '.env.template',
-]);
-
-export const IGNORED_TEMP_EXTS = new Set([
-  '.bak',
-  '.tmp',
-  '.temp',
-  '.orig',
-  '.rej',
-  '.swp',
-  '.swo',
-  '.log',
-  '.tsbuildinfo',
-]);
-
-export const IGNORED_BINARY_EXTS = new Set([
-  '.png',
-  '.jpg',
-  '.jpeg',
-  '.gif',
-  '.webp',
-  '.bmp',
-  '.ico',
-  '.psd',
-  '.exe',
-  '.dll',
-  '.so',
-  '.dylib',
-  '.pyc',
-  '.pyo',
-  '.pyd',
-  '.class',
-  '.jar',
-  '.zip',
-  '.tar',
-  '.gz',
-  '.tgz',
-  '.7z',
-  '.rar',
-  '.pdf',
-  '.doc',
-  '.docx',
-  '.xls',
-  '.xlsx',
-  '.ppt',
-  '.pptx',
-  '.mp3',
-  '.wav',
-  '.flac',
-  '.ogg',
-  '.mp4',
-  '.mov',
-  '.avi',
-  '.webm',
-  '.mkv',
-  '.ttf',
-  '.otf',
-  '.woff',
-  '.woff2',
-  '.eot',
-  '.db',
-  '.sqlite',
-  '.sqlite3',
-  '.pkl',
-  '.pickle',
-  '.pt',
-  '.pth',
-  '.onnx',
-  '.safetensors',
-  '.bin',
-]);
-
-/** 목록에는 표시하되 기본 체크 해제(CONFIG 배지)할 보일러플레이트·설정 파일 */
-export const BOILERPLATE_CONFIG_FILES = new Set([
-  'tsconfig.json',
-  'jsconfig.json',
-  'agents.md',
-  'postcss.config.mjs',
-  'postcss.config.js',
-  'postcss.config.cjs',
-  'postcss.config.ts',
-  'eslint.config.mjs',
-  'eslint.config.js',
-  'eslint.config.cjs',
-  'eslint.config.ts',
-  '.eslintrc',
-  '.eslintrc.json',
-  '.eslintrc.js',
-  '.eslintrc.cjs',
-  '.eslintignore',
-  '.prettierrc',
-  '.prettierrc.json',
-  '.prettierrc.js',
-  '.prettierrc.cjs',
-  '.prettierignore',
-  '.gitignore',
-  '.gitattributes',
-  '.editorconfig',
-  '.npmrc',
-  '.nvmrc',
-  'vite-env.d.ts',
-  'components.json',
-]);
-
-const ENTRY_FILE_PRIORITY = [
-  'main.py',
-  'app.py',
-  'run.py',
-  'cli.py',
-  'manage.py',
-  'index.ts',
-  'index.tsx',
-  'main.ts',
-  'server.ts',
-  'index.js',
-  'main.js',
-  'server.js',
-  'page.tsx',
-  'main.cpp',
-  'main.c',
-  'main.java',
-];
-
-/** 상대 경로 정규화 (\ -> /, 앞뒤 슬래시·중복 슬래시·./ 제거) */
-export function normalizeCodeFilePath(raw: string): string {
-  return raw
-    .trim()
-    .replace(/\\/g, '/')
-    .replace(/\/+/g, '/')
-    .replace(/^(\.\/)+/, '')
-    .replace(/^\/+/, '')
-    .replace(/\/+$/, '')
-    .split('/')
-    .map((seg) => seg.trim())
-    .filter((seg) => seg !== '' && seg !== '.')
-    .join('/');
-}
-
-/** 상대 경로를 디렉터리와 파일명으로 분리 (예: 'core/config.py' -> { dirPath: 'core', baseName: 'config.py' }) */
-export function splitCodeFilePath(rawPath: string): {
-  dirPath: string;
-  baseName: string;
-} {
-  const normalized = normalizeCodeFilePath(rawPath);
-  const lastSlash = normalized.lastIndexOf('/');
-  if (lastSlash === -1) {
-    return { dirPath: '', baseName: normalized };
-  }
-  return {
-    dirPath: normalized.slice(0, lastSlash),
-    baseName: normalized.slice(lastSlash + 1),
-  };
-}
-
-/** 디렉터리 + 파일명 결합 후 정규화 */
-export function joinCodeFilePath(dirPath: string, fileName: string): string {
-  const cleanDir = normalizeCodeFilePath(dirPath);
-  const cleanFile = normalizeCodeFilePath(fileName);
-  if (!cleanFile) return '';
-  return cleanDir ? `${cleanDir}/${cleanFile}` : cleanFile;
-}
-
-/** 보일러플레이트·설정 파일 여부 판별 (목록 노출 + 기본 체크 해제 대상) */
-export function isBoilerplateConfigFile(filePath: string): boolean {
-  const { baseName } = splitCodeFilePath(filePath);
-  return BOILERPLATE_CONFIG_FILES.has(baseName.toLowerCase());
-}
-
-/** 로컬 폴더 임포트 시 완전 제외해야 할 상대 경로 판별 */
-export function shouldSkipRelativePath(relPath: string): boolean {
-  const normalized = normalizeCodeFilePath(relPath);
-  if (!normalized) return true;
-  const segments = normalized.split('/');
-  const fileNameLower = segments[segments.length - 1].toLowerCase();
-
-  if (IGNORED_FILE_NAMES.has(fileNameLower)) return true;
-
-  // 보안상 실제 .env 파일은 자동 제외 (.env.example / .sample / .template만 허용)
-  if (
-    (fileNameLower === '.env' || fileNameLower.startsWith('.env.')) &&
-    !ALLOWED_ENV_EXAMPLES.has(fileNameLower)
-  ) {
-    return true;
-  }
-
-  for (let i = 0; i < segments.length - 1; i++) {
-    if (IGNORED_DIR_NAMES.has(segments[i].toLowerCase())) {
-      return true;
-    }
-  }
-
-  const dotIdx = fileNameLower.lastIndexOf('.');
-  if (dotIdx >= 0) {
-    const ext = fileNameLower.slice(dotIdx);
-    if (IGNORED_TEMP_EXTS.has(ext) || IGNORED_BINARY_EXTS.has(ext)) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-/** 브라우저 폴더 선택 File 목록을 텍스트 소스 파일 배열로 스캔 */
-export async function scanFolderFileList(fileList: File[]): Promise<{
-  scanned: RawScannedFile[];
-  skippedCount: number;
-  rootFolderName: string;
-}> {
-  const scanned: RawScannedFile[] = [];
-  let skippedCount = 0;
-
-  for (const file of fileList) {
-    const rel = normalizeCodeFilePath(
-      (file as File & { webkitRelativePath?: string }).webkitRelativePath ||
-        file.name
-    );
-
-    if (shouldSkipRelativePath(rel) || file.size > MAX_IMPORT_FILE_BYTES) {
-      skippedCount += 1;
-      continue;
-    }
-
-    try {
-      const text = await file.text();
-      if (!text.trim() || text.includes('\u0000')) {
-        skippedCount += 1;
-        continue;
-      }
-      scanned.push({
-        rawRelativePath: rel,
-        content: text,
-        lineCount: text.split('\n').length,
-      });
-    } catch {
-      skippedCount += 1;
-    }
-  }
-
-  const firstSegments = new Set(
-    scanned.map((rf) => rf.rawRelativePath.split('/')[0]).filter(Boolean)
-  );
-  const rootFolderName =
-    scanned.length > 0 &&
-    firstSegments.size === 1 &&
-    scanned.every((rf) => rf.rawRelativePath.includes('/'))
-      ? Array.from(firstSegments)[0]
-      : '';
-
-  return { scanned, skippedCount, rootFolderName };
-}
-
-/** 파일 확장자 기반 코드 언어 자동 추론 */
-export function detectLanguageFromFileName(
-  fileName: string,
-  fallback: CodeLanguage = '기타'
-): CodeLanguage {
-  const { baseName } = splitCodeFilePath(fileName);
-  const lower = baseName.toLowerCase();
-  const dotIdx = lower.lastIndexOf('.');
-  const ext = dotIdx >= 0 ? lower.slice(dotIdx) : '';
-
-  switch (ext) {
-    case '.py':
-    case '.pyw':
-    case '.pyi':
-      return 'Python';
-    case '.js':
-    case '.jsx':
-    case '.mjs':
-    case '.cjs':
-      return 'JavaScript';
-    case '.ts':
-    case '.tsx':
-    case '.mts':
-    case '.cts':
-      return 'TypeScript';
-    case '.sql':
-      return 'SQL';
-    case '.c':
-    case '.h':
-      return 'C';
-    case '.cpp':
-    case '.cc':
-    case '.cxx':
-    case '.hpp':
-    case '.hh':
-      return 'C++';
-    case '.java':
-      return 'Java';
-    case '.sh':
-    case '.bash':
-    case '.zsh':
-      return 'Shell/Bash';
-    case '.ps1':
-    case '.psm1':
-    case '.psd1':
-      return 'PowerShell';
-    case '.html':
-    case '.htm':
-    case '.css':
-    case '.scss':
-    case '.sass':
-    case '.less':
-    case '.xml':
-    case '.svg':
-      return 'HTML/CSS';
-    case '.json':
-    case '.jsonc':
-    case '.yml':
-    case '.yaml':
-    case '.toml':
-      return 'JSON/YAML';
-    default:
-      return fallback;
-  }
-}
-
-/** 스캔된 파일 목록에서 가장 비중이 높은 주 개발 언어(ProgramLanguage) 추론 */
-export function detectPrimaryLanguageFromFiles(
-  paths: string[]
-): ProgramLanguage {
-  const counts = new Map<ProgramLanguage, number>();
-  const validSet = new Set<string>(PROGRAM_LANGUAGES);
-
-  for (const p of paths) {
-    if (isBoilerplateConfigFile(p)) continue;
-    const detected = detectLanguageFromFileName(p, '기타');
-    if (detected === 'JSON/YAML' || detected === '기타') continue;
-    if (validSet.has(detected)) {
-      const lang = detected as ProgramLanguage;
-      counts.set(lang, (counts.get(lang) || 0) + 1);
-    }
-  }
-
-  let best: ProgramLanguage = 'Python';
-  let maxCount = 0;
-  counts.forEach((cnt, lang) => {
-    if (cnt > maxCount) {
-      maxCount = cnt;
-      best = lang;
-    }
-  });
-
-  return maxCount > 0 ? best : '기타';
-}
-
-/** 스캔된 파일들 중 대표 진입 파일(rawRelativePath) 자동 추천 */
-export function guessEntryFileId(files: RawScannedFile[]): string | null {
-  let bestId: string | null = null;
-  let bestScore = Number.POSITIVE_INFINITY;
-
-  for (const f of files) {
-    const { baseName } = splitCodeFilePath(f.rawRelativePath);
-    const prio = ENTRY_FILE_PRIORITY.indexOf(baseName.toLowerCase());
-    if (prio === -1) continue;
-    const depth = f.rawRelativePath.split('/').length;
-    const score = depth * 100 + prio;
-    if (score < bestScore) {
-      bestScore = score;
-      bestId = f.rawRelativePath;
-    }
-  }
-
-  return bestId;
-}
-
-/** DB 언어 라벨 -> highlight.js 언어 ID 매핑 */
-export function mapToHljsLanguage(
-  lang: CodeLanguage,
-  sourceCode: string
-): string | null {
-  switch (lang) {
-    case 'Python':
-      return 'python';
-    case 'JavaScript':
-      return 'javascript';
-    case 'TypeScript':
-      return 'typescript';
-    case 'SQL':
-      return 'sql';
-    case 'C':
-      return 'c';
-    case 'C++':
-      return 'cpp';
-    case 'Java':
-      return 'java';
-    case 'Shell/Bash':
-      return 'bash';
-    case 'PowerShell':
-      return 'powershell';
-    case 'HTML/CSS': {
-      const trimmed = sourceCode.trim();
-      if (trimmed.startsWith('<')) return 'xml';
-      return 'css';
-    }
-    case 'JSON/YAML': {
-      const trimmed = sourceCode.trim();
-      if (trimmed.startsWith('{') || trimmed.startsWith('[')) return 'json';
-      return 'yaml';
-    }
-    default:
-      return null;
-  }
-}
-
-/** 버전 문자열 패치 자동 증가 제안 (예: v1.0.0 -> v1.0.1) */
-export function suggestNextVersion(currentVersion: string): string {
-  const match = currentVersion.trim().match(/^(.*?)(\d+)$/);
-  if (!match) return `${currentVersion.trim()}-next`;
-  const prefix = match[1];
-  const nextNum = parseInt(match[2], 10) + 1;
-  return `${prefix}${nextNum}`;
-}
-
-/** 기존 버전 목록과 중복되지 않는 다음 버전 계산 */
-export function suggestUniqueNextVersion(
-  baseVersion: string,
-  existingVersions: string[]
-): string {
-  const used = new Set(existingVersions.map((v) => v.trim()));
-  let candidate = suggestNextVersion(baseVersion);
-  let guard = 0;
-  while (used.has(candidate) && guard < 200) {
-    candidate = suggestNextVersion(candidate);
-    guard += 1;
-  }
-  return candidate;
-}
-
-/** 4자리 연도 입력 보정 (YYYY-MM-DD) */
+/** 4자리 연도 입력 보정 (붙여넣기 등으로 연도가 5자리 이상 늘어나는 것 방지) */
 export function sanitizeFourDigitDate(raw: string): string {
   if (!raw) return '';
   const parts = raw.split('-');
@@ -712,14 +228,6 @@ export function sanitizeFourDigitDate(raw: string): string {
     parts[0] = parts[0].slice(0, 4);
   }
   return parts.join('-');
-}
-
-/** 4자리 연도 입력 보정 (datetime-local: YYYY-MM-DDTHH:mm) */
-export function sanitizeFourDigitDateTime(raw: string): string {
-  if (!raw) return '';
-  const [datePart, timePart] = raw.split('T');
-  const cleanDate = sanitizeFourDigitDate(datePart || '');
-  return timePart !== undefined ? `${cleanDate}T${timePart}` : cleanDate;
 }
 
 /** 4자리 연도(YYYY-MM-DD, 1900~9999) 유효성 검증 */
@@ -734,19 +242,21 @@ export function isValidFourDigitDate(value: string): boolean {
   return !Number.isNaN(Date.parse(value));
 }
 
-/** datetime-local 문자열의 4자리 연도 유효성 검증 */
-export function isValidFourDigitDateTime(value: string): boolean {
-  if (!value) return false;
-  const datePart = value.split('T')[0] || '';
-  if (!isValidFourDigitDate(datePart)) return false;
-  return !Number.isNaN(new Date(value).getTime());
+/** 플래너 연동 항목 표시 라벨 */
+export function formatPlannerOptionLabel(p: PlannerLinkOption): string {
+  const scopeLabel =
+    p.plan_scope === 'DAY'
+      ? `일간 ${p.plan_date}`
+      : p.plan_scope === 'WEEK'
+      ? `주간 ${p.plan_date}~`
+      : `월간 ${p.plan_date.slice(0, 7)}`;
+  const title = p.content?.trim() || '(제목 없음)';
+  const doneSuffix = p.is_completed ? ' [완료]' : '';
+  return `[${scopeLabel}] ${title}${doneSuffix}`;
 }
 
-/** ISO TIMESTAMPTZ -> KST 문자열 (YYYY-MM-DD HH:mm:ss) */
-export function formatKstDateTime(
-  iso: string | null,
-  withSeconds = false
-): string {
+/** ISO TIMESTAMPTZ -> KST 문자열 (YYYY-MM-DD HH:mm) */
+export function formatKstDateTime(iso: string | null): string {
   if (!iso) return '-';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '-';
@@ -756,32 +266,7 @@ export function formatKstDateTime(
   const day = String(kst.getUTCDate()).padStart(2, '0');
   const hh = String(kst.getUTCHours()).padStart(2, '0');
   const mm = String(kst.getUTCMinutes()).padStart(2, '0');
-  if (!withSeconds) return `${y}-${m}-${day} ${hh}:${mm}`;
-  const ss = String(kst.getUTCSeconds()).padStart(2, '0');
-  return `${y}-${m}-${day} ${hh}:${mm}:${ss}`;
-}
-
-/** ISO -> datetime-local input value (브라우저 로컬 KST 기준 YYYY-MM-DDTHH:mm) */
-export function toDateTimeLocalValue(iso: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${y}-${m}-${day}T${hh}:${mm}`;
-}
-
-/** 소요 시간(초) 포맷 */
-export function formatDurationSec(sec: number | null): string {
-  if (sec === null || sec === undefined || Number.isNaN(Number(sec))) return '-';
-  const s = Number(sec);
-  if (s < 60) return `${Number.isInteger(s) ? s : s.toFixed(1)}s`;
-  const mins = Math.floor(s / 60);
-  const rem = Math.round(s % 60);
-  return `${mins}m ${rem}s`;
+  return `${y}-${m}-${day} ${hh}:${mm}`;
 }
 
 /** 안전한 Soft Delete 타임스탬프 (deleted_at >= created_at 보장) */
@@ -791,60 +276,68 @@ export function makeSafeDeletedAt(createdAt: string): string {
   ).toISOString();
 }
 
-export function normalizeProgramSummaryRow(
-  raw: Record<string, unknown>,
-  extraDocs?: { description: string | null; usage_guide: string | null }
-): ProgramSummaryItem {
+export function normalizeProjectRow(raw: Record<string, unknown>): ProjectItem {
+  const rawLinks =
+    raw.links && typeof raw.links === 'object' && !Array.isArray(raw.links)
+      ? (raw.links as Record<string, unknown>)
+      : {};
+  const links: Record<string, string> = {};
+  Object.entries(rawLinks).forEach(([k, v]) => {
+    if (typeof v === 'string' && v.trim()) links[k] = v.trim();
+  });
+
   return {
-    ...(raw as unknown as ProgramSummaryItem),
+    ...(raw as unknown as ProjectItem),
+    progress_pct: Number(raw.progress_pct) || 0,
+    is_pinned: Boolean(raw.is_pinned),
     tech_stack: Array.isArray(raw.tech_stack) ? (raw.tech_stack as string[]) : [],
-    env_var_keys: Array.isArray(raw.env_var_keys)
-      ? (raw.env_var_keys as string[])
+    tags: Array.isArray(raw.tags) ? (raw.tags as string[]) : [],
+    links,
+  };
+}
+
+export function normalizeTaskRow(raw: Record<string, unknown>): ProjectTaskItem {
+  return {
+    ...(raw as unknown as ProjectTaskItem),
+    planner_id:
+      typeof raw.planner_id === 'string' && raw.planner_id.trim()
+        ? raw.planner_id
+        : null,
+    sort_order: Number(raw.sort_order) || 0,
+    tags: Array.isArray(raw.tags) ? (raw.tags as string[]) : [],
+  };
+}
+
+export function normalizePlannerLinkRow(
+  raw: Record<string, unknown>
+): PlannerLinkOption {
+  return {
+    id: String(raw.id),
+    content: typeof raw.content === 'string' ? raw.content : null,
+    plan_scope: (raw.plan_scope as 'DAY' | 'WEEK' | 'MONTH') || 'DAY',
+    plan_date: String(raw.plan_date || ''),
+    is_completed: Boolean(raw.is_completed),
+    tags: Array.isArray(raw.tags) ? (raw.tags as string[]) : [],
+  };
+}
+
+export function normalizeTroubleshootingRow(
+  raw: Record<string, unknown>
+): ProjectTroubleshootingItem {
+  return {
+    ...(raw as unknown as ProjectTroubleshootingItem),
+    reference_urls: Array.isArray(raw.reference_urls)
+      ? (raw.reference_urls as string[])
       : [],
     tags: Array.isArray(raw.tags) ? (raw.tags as string[]) : [],
-    is_favorite: Boolean(raw.is_favorite),
-    latest_file_count: Number(raw.latest_file_count) || 0,
-    total_line_count: Number(raw.total_line_count) || 0,
-    total_run_count: Number(raw.total_run_count) || 0,
-    success_run_count: Number(raw.success_run_count) || 0,
-    description:
-      extraDocs !== undefined
-        ? extraDocs.description
-        : typeof raw.description === 'string'
-        ? raw.description
-        : null,
-    usage_guide:
-      extraDocs !== undefined
-        ? extraDocs.usage_guide
-        : typeof raw.usage_guide === 'string'
-        ? raw.usage_guide
-        : null,
   };
 }
 
-export function normalizeProgramCodeRow(
+export function normalizeProjectLogRow(
   raw: Record<string, unknown>
-): ProgramCodeItem {
+): ProjectLogItem {
   return {
-    ...(raw as unknown as ProgramCodeItem),
-    is_entry_file: Boolean(raw.is_entry_file),
-    is_latest: Boolean(raw.is_latest),
-    line_count: Math.max(1, Number(raw.line_count) || 1),
-  };
-}
-
-export function normalizeProgramRunLogRow(
-  raw: Record<string, unknown>
-): ProgramRunLogItem {
-  return {
-    ...(raw as unknown as ProgramRunLogItem),
-    duration_sec:
-      raw.duration_sec !== null && raw.duration_sec !== undefined
-        ? Number(raw.duration_sec)
-        : null,
-    processed_count:
-      raw.processed_count !== null && raw.processed_count !== undefined
-        ? Number(raw.processed_count)
-        : null,
+    ...(raw as unknown as ProjectLogItem),
+    tags: Array.isArray(raw.tags) ? (raw.tags as string[]) : [],
   };
 }
