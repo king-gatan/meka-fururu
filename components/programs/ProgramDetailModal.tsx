@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   X,
   Pencil,
@@ -27,36 +27,43 @@ import {
   type ProgramRunLogItem,
   CRT_THEME_STYLES,
   PROGRAM_STATUS_BADGE,
+  normalizeCodeFilePath,
   formatKstDateTime,
   normalizeProgramCodeRow,
   normalizeProgramRunLogRow,
 } from '@/lib/programTypes';
 
+export type ProgramDetailTab = 'info' | 'code' | 'logs';
+
 type Props = {
   crtTheme: CrtTheme;
   program: ProgramSummaryItem;
+  initialTab?: ProgramDetailTab;
   onClose: () => void;
   onEditProgram: (program: ProgramSummaryItem) => void;
   onToggleFavorite: (program: ProgramSummaryItem) => void;
   onProgramDataChanged: (msg: string) => void;
 };
 
-type DetailTab = 'info' | 'code' | 'logs';
-
 export default function ProgramDetailModal({
   crtTheme,
   program,
+  initialTab = 'info',
   onClose,
   onEditProgram,
   onToggleFavorite,
   onProgramDataChanged,
 }: Props) {
   const t = CRT_THEME_STYLES[crtTheme];
-  const [activeTab, setActiveTab] = useState<DetailTab>('info');
+  const [activeTab, setActiveTab] = useState<ProgramDetailTab>(initialTab);
   const [codes, setCodes] = useState<ProgramCodeItem[]>([]);
   const [runLogs, setRunLogs] = useState<ProgramRunLogItem[]>([]);
   const [isLoadingSub, setIsLoadingSub] = useState(true);
   const [copiedField, setCopiedField] = useState<'path' | 'cmd' | null>(null);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [program.id, initialTab]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -109,6 +116,13 @@ export default function ProgramDetailModal({
     fetchSubRecords();
   }, [fetchSubRecords]);
 
+  const uniqueFileCount = useMemo(() => {
+    if (isLoadingSub) return program.latest_file_count;
+    return new Set(
+      codes.map((c) => normalizeCodeFilePath(c.file_name)).filter(Boolean)
+    ).size;
+  }, [isLoadingSub, codes, program.latest_file_count]);
+
   const handleSubChanged = (msg: string) => {
     fetchSubRecords();
     onProgramDataChanged(msg);
@@ -131,7 +145,7 @@ export default function ProgramDetailModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`${t.screenBg} border-2 ${t.borderStrong} rounded-xl shadow-2xl w-full max-w-[1040px] max-h-[92vh] flex flex-col overflow-hidden font-mono`}
+        className={`${t.screenBg} border-2 ${t.borderStrong} rounded-xl shadow-2xl w-full max-w-[1120px] max-h-[92vh] flex flex-col overflow-hidden font-mono`}
       >
         {/* 터미널 창 상단 헤더 */}
         <div
@@ -222,7 +236,7 @@ export default function ProgramDetailModal({
                     key: 'code',
                     label: '02 SOURCE CODE',
                     icon: FileCode2,
-                    count: program.latest_file_count,
+                    count: uniqueFileCount,
                   },
                   {
                     key: 'logs',
@@ -360,7 +374,7 @@ export default function ProgramDetailModal({
                   />
                   <InfoRow
                     label="CODE_STAT"
-                    value={`${program.latest_file_count} files / ${program.total_line_count.toLocaleString('ko-KR')} lines`}
+                    value={`${uniqueFileCount} files / ${program.total_line_count.toLocaleString('ko-KR')} lines`}
                     t={t}
                   />
                 </div>
@@ -463,7 +477,7 @@ export default function ProgramDetailModal({
           )}
 
           {/* ===================================================
-           * TAB 2: SOURCE CODE (파일 트리 + highlight.js 뷰어)
+           * TAB 2: SOURCE CODE (디렉터리 트리 + highlight.js 뷰어)
            * =================================================== */}
           {activeTab === 'code' &&
             (isLoadingSub ? (

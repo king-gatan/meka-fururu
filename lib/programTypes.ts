@@ -112,7 +112,7 @@ export type ProgramSummaryItem = {
 export type ProgramCodeItem = {
   id: string;
   program_id: string;
-  file_name: string;
+  file_name: string; // 상대 경로 포함 (예: core/main_window.py)
   language: CodeLanguage;
   version: string;
   is_entry_file: boolean;
@@ -225,6 +225,111 @@ export const RUN_STATUS_BADGE: Record<RunStatus, string> = {
   중단: 'bg-slate-800/90 text-slate-300 border-slate-500/60',
 };
 
+/** 상대 경로 정규화 (\ -> /, 앞뒤 슬래시·중복 슬래시·./ 제거) */
+export function normalizeCodeFilePath(raw: string): string {
+  return raw
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/\/+/g, '/')
+    .replace(/^(\.\/)+/, '')
+    .replace(/^\/+/, '')
+    .replace(/\/+$/, '')
+    .split('/')
+    .map((seg) => seg.trim())
+    .filter((seg) => seg !== '' && seg !== '.')
+    .join('/');
+}
+
+/** 상대 경로를 디렉터리와 파일명으로 분리 (예: 'core/config.py' -> { dirPath: 'core', baseName: 'config.py' }) */
+export function splitCodeFilePath(rawPath: string): {
+  dirPath: string;
+  baseName: string;
+} {
+  const normalized = normalizeCodeFilePath(rawPath);
+  const lastSlash = normalized.lastIndexOf('/');
+  if (lastSlash === -1) {
+    return { dirPath: '', baseName: normalized };
+  }
+  return {
+    dirPath: normalized.slice(0, lastSlash),
+    baseName: normalized.slice(lastSlash + 1),
+  };
+}
+
+/** 디렉터리 + 파일명 결합 후 정규화 */
+export function joinCodeFilePath(dirPath: string, fileName: string): string {
+  const cleanDir = normalizeCodeFilePath(dirPath);
+  const cleanFile = normalizeCodeFilePath(fileName);
+  if (!cleanFile) return '';
+  return cleanDir ? `${cleanDir}/${cleanFile}` : cleanFile;
+}
+
+/** 파일 확장자 기반 코드 언어 자동 추론 */
+export function detectLanguageFromFileName(
+  fileName: string,
+  fallback: CodeLanguage = '기타'
+): CodeLanguage {
+  const { baseName } = splitCodeFilePath(fileName);
+  const lower = baseName.toLowerCase();
+  const dotIdx = lower.lastIndexOf('.');
+  const ext = dotIdx >= 0 ? lower.slice(dotIdx) : '';
+
+  switch (ext) {
+    case '.py':
+    case '.pyw':
+    case '.pyi':
+      return 'Python';
+    case '.js':
+    case '.jsx':
+    case '.mjs':
+    case '.cjs':
+      return 'JavaScript';
+    case '.ts':
+    case '.tsx':
+    case '.mts':
+    case '.cts':
+      return 'TypeScript';
+    case '.sql':
+      return 'SQL';
+    case '.c':
+    case '.h':
+      return 'C';
+    case '.cpp':
+    case '.cc':
+    case '.cxx':
+    case '.hpp':
+    case '.hh':
+      return 'C++';
+    case '.java':
+      return 'Java';
+    case '.sh':
+    case '.bash':
+    case '.zsh':
+      return 'Shell/Bash';
+    case '.ps1':
+    case '.psm1':
+    case '.psd1':
+      return 'PowerShell';
+    case '.html':
+    case '.htm':
+    case '.css':
+    case '.scss':
+    case '.sass':
+    case '.less':
+    case '.xml':
+    case '.svg':
+      return 'HTML/CSS';
+    case '.json':
+    case '.jsonc':
+    case '.yml':
+    case '.yaml':
+    case '.toml':
+      return 'JSON/YAML';
+    default:
+      return fallback;
+  }
+}
+
 /** DB 언어 라벨 -> highlight.js 언어 ID 매핑 */
 export function mapToHljsLanguage(
   lang: CodeLanguage,
@@ -271,6 +376,59 @@ export function suggestNextVersion(currentVersion: string): string {
   const prefix = match[1];
   const nextNum = parseInt(match[2], 10) + 1;
   return `${prefix}${nextNum}`;
+}
+
+/** 기존 버전 목록과 중복되지 않는 다음 버전 계산 */
+export function suggestUniqueNextVersion(
+  baseVersion: string,
+  existingVersions: string[]
+): string {
+  const used = new Set(existingVersions.map((v) => v.trim()));
+  let candidate = suggestNextVersion(baseVersion);
+  let guard = 0;
+  while (used.has(candidate) && guard < 200) {
+    candidate = suggestNextVersion(candidate);
+    guard += 1;
+  }
+  return candidate;
+}
+
+/** 4자리 연도 입력 보정 (YYYY-MM-DD) */
+export function sanitizeFourDigitDate(raw: string): string {
+  if (!raw) return '';
+  const parts = raw.split('-');
+  if (parts[0] && parts[0].length > 4) {
+    parts[0] = parts[0].slice(0, 4);
+  }
+  return parts.join('-');
+}
+
+/** 4자리 연도 입력 보정 (datetime-local: YYYY-MM-DDTHH:mm) */
+export function sanitizeFourDigitDateTime(raw: string): string {
+  if (!raw) return '';
+  const [datePart, timePart] = raw.split('T');
+  const cleanDate = sanitizeFourDigitDate(datePart || '');
+  return timePart !== undefined ? `${cleanDate}T${timePart}` : cleanDate;
+}
+
+/** 4자리 연도(YYYY-MM-DD, 1900~9999) 유효성 검증 */
+export function isValidFourDigitDate(value: string): boolean {
+  if (!value) return false;
+  const parts = value.split('-');
+  if (parts.length !== 3) return false;
+  const [y, m, d] = parts;
+  if (y.length !== 4 || m.length !== 2 || d.length !== 2) return false;
+  const yearNum = Number(y);
+  if (Number.isNaN(yearNum) || yearNum < 1900 || yearNum > 9999) return false;
+  return !Number.isNaN(Date.parse(value));
+}
+
+/** datetime-local 문자열의 4자리 연도 유효성 검증 */
+export function isValidFourDigitDateTime(value: string): boolean {
+  if (!value) return false;
+  const datePart = value.split('T')[0] || '';
+  if (!isValidFourDigitDate(datePart)) return false;
+  return !Number.isNaN(new Date(value).getTime());
 }
 
 /** ISO TIMESTAMPTZ -> KST 문자열 (YYYY-MM-DD HH:mm:ss) */

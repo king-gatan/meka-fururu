@@ -23,6 +23,8 @@ import {
   RUN_STATUSES,
   RUN_STATUS_BADGE,
   TRIGGER_SOURCES,
+  sanitizeFourDigitDateTime,
+  isValidFourDigitDateTime,
   formatKstDateTime,
   toDateTimeLocalValue,
   formatDurationSec,
@@ -273,7 +275,17 @@ function RunLogFormModal({
     e.preventDefault();
     setErrorMsg('');
 
-    if (!startedAtLocal) return setErrorMsg('실행 시작 시각을 입력하세요.');
+    if (!isValidFourDigitDateTime(startedAtLocal)) {
+      return setErrorMsg(
+        '실행 시작 시각을 올바른 4자리 연도(YYYY-MM-DD HH:mm)로 입력하세요.'
+      );
+    }
+    if (finishedAtLocal && !isValidFourDigitDateTime(finishedAtLocal)) {
+      return setErrorMsg(
+        '실행 종료 시각을 올바른 4자리 연도(YYYY-MM-DD HH:mm)로 입력하세요.'
+      );
+    }
+
     const startIso = new Date(startedAtLocal).toISOString();
     const finishIso = finishedAtLocal
       ? new Date(finishedAtLocal).toISOString()
@@ -344,6 +356,10 @@ function RunLogFormModal({
 
     onSaved('[DEL] 실행 로그가 삭제되었습니다.');
   };
+
+  const validStartMin = isValidFourDigitDateTime(startedAtLocal)
+    ? startedAtLocal
+    : '1900-01-01T00:00';
 
   const inputCls = `w-full ${t.inputBg} border ${t.border} ${t.focusBorder} rounded-lg px-3 py-2 text-xs font-mono ${t.textBright} outline-none`;
   const labelCls = `block text-[11px] font-mono font-bold ${t.textDim} mb-1`;
@@ -436,8 +452,12 @@ function RunLogFormModal({
               <label className={labelCls}>STARTED_AT *</label>
               <input
                 type="datetime-local"
+                min="1900-01-01T00:00"
+                max="9999-12-31T23:59"
                 value={startedAtLocal}
-                onChange={(e) => setStartedAtLocal(e.target.value)}
+                onChange={(e) =>
+                  setStartedAtLocal(sanitizeFourDigitDateTime(e.target.value))
+                }
                 required
                 className={inputCls}
               />
@@ -447,9 +467,12 @@ function RunLogFormModal({
               <label className={labelCls}>FINISHED_AT (선택)</label>
               <input
                 type="datetime-local"
+                min={validStartMin}
+                max="9999-12-31T23:59"
                 value={finishedAtLocal}
-                min={startedAtLocal || undefined}
-                onChange={(e) => setFinishedAtLocal(e.target.value)}
+                onChange={(e) =>
+                  setFinishedAtLocal(sanitizeFourDigitDateTime(e.target.value))
+                }
                 className={inputCls}
               />
             </div>
