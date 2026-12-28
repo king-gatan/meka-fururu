@@ -1,7 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { X, Save, Trash2, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
+import {
+  X,
+  Save,
+  Trash2,
+  Loader2,
+  AlertCircle,
+  CheckCircle2,
+  Calendar,
+} from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import {
   type MandalartMain,
@@ -9,6 +17,8 @@ import {
   type MandalartStatus,
   MANDALART_STATUSES,
   STATUS_BADGE_CLASS,
+  sanitizeFourDigitDate,
+  isValidFourDigitDate,
 } from '@/lib/mandalartTypes';
 
 type Props = {
@@ -35,6 +45,8 @@ export default function SubFormModal({
   const [progressPct, setProgressPct] = useState<number>(
     initialSub?.progress_pct ?? 0
   );
+  const [startDate, setStartDate] = useState(initialSub?.start_date || '');
+  const [endDate, setEndDate] = useState(initialSub?.end_date || '');
   const [actionMemo, setActionMemo] = useState(initialSub?.action_memo || '');
   const [reviewComment, setReviewComment] = useState(
     initialSub?.review_comment || ''
@@ -74,6 +86,16 @@ export default function SubFormModal({
     const trimmedTitle = title.trim();
     if (!trimmedTitle) return setErrorMsg('세부 항목명을 입력하세요.');
 
+    if (startDate && !isValidFourDigitDate(startDate)) {
+      return setErrorMsg('시작 일자를 올바른 4자리 연도(YYYY-MM-DD)로 입력하세요.');
+    }
+    if (endDate && !isValidFourDigitDate(endDate)) {
+      return setErrorMsg('종료 일자를 올바른 4자리 연도(YYYY-MM-DD)로 입력하세요.');
+    }
+    if (startDate && endDate && endDate < startDate) {
+      return setErrorMsg('종료 일자는 시작 일자보다 빠를 수 없습니다.');
+    }
+
     const finalPct =
       status === '완료' ? 100 : status === '미시작' ? 0 : progressPct;
 
@@ -81,6 +103,8 @@ export default function SubFormModal({
       main_id: main.id,
       slot_no: slotNo,
       title: trimmedTitle,
+      start_date: startDate || null,
+      end_date: endDate || null,
       status,
       progress_pct: finalPct,
       completed_at:
@@ -144,8 +168,8 @@ export default function SubFormModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-[1px] flex items-center justify-center p-4">
-      <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
-        <div className="bg-[#1b4d5c] text-white px-5 py-4 flex items-center justify-between">
+      <div className="bg-white w-full max-w-lg max-h-[92vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+        <div className="bg-[#1b4d5c] text-white px-5 py-4 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
             <h2 className="text-base font-extrabold truncate">
@@ -161,7 +185,7 @@ export default function SubFormModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="overflow-y-auto p-5 space-y-4">
           {errorMsg && (
             <div className="flex items-start gap-2 bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold p-3 rounded-xl">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -204,6 +228,65 @@ export default function SubFormModal({
                   {st}
                 </button>
               ))}
+            </div>
+          </div>
+
+          {/* 기간 (시작 일자 · 종료 일자, 선택 입력) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="inline-flex items-center gap-1 text-xs font-extrabold text-slate-600">
+                  <Calendar className="w-3.5 h-3.5 text-[#1b4d5c]" />
+                  시작 일자 (start_date)
+                </label>
+                {startDate && (
+                  <button
+                    type="button"
+                    onClick={() => setStartDate('')}
+                    className="text-[10px] font-bold text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    비우기
+                  </button>
+                )}
+              </div>
+              <input
+                type="date"
+                min="1900-01-01"
+                max="9999-12-31"
+                value={startDate}
+                onChange={(e) =>
+                  setStartDate(sanitizeFourDigitDate(e.target.value))
+                }
+                className="w-full border border-slate-300 bg-white rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold focus:border-[#1b4d5c] outline-none"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="inline-flex items-center gap-1 text-xs font-extrabold text-slate-600">
+                  <Calendar className="w-3.5 h-3.5 text-[#1b4d5c]" />
+                  종료 일자 (end_date)
+                </label>
+                {endDate && (
+                  <button
+                    type="button"
+                    onClick={() => setEndDate('')}
+                    className="text-[10px] font-bold text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    비우기
+                  </button>
+                )}
+              </div>
+              <input
+                type="date"
+                min={startDate || '1900-01-01'}
+                max="9999-12-31"
+                value={endDate}
+                onChange={(e) =>
+                  setEndDate(sanitizeFourDigitDate(e.target.value))
+                }
+                className="w-full border border-slate-300 bg-white rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold focus:border-[#1b4d5c] outline-none"
+              />
             </div>
           </div>
 

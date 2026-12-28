@@ -39,6 +39,8 @@ export type MandalartSub = {
   main_id: string;
   slot_no: number; // 1 ~ 8
   title: string;
+  start_date: string | null; // YYYY-MM-DD
+  end_date: string | null; // YYYY-MM-DD
   action_memo: string | null;
   review_comment: string | null;
   status: MandalartStatus;
@@ -172,6 +174,60 @@ export const GRID_TO_SLOT: Array<Array<number | null>> = [
 export function formatBoardTitle(board: MandalartBoard): string {
   const theme = board.theme?.trim();
   return theme ? `${board.target_year}-${theme}` : `${board.target_year}`;
+}
+
+/** 4자리 연도 입력 보정 (붙여넣기 등으로 연도가 5자리 이상 늘어나는 것 방지) */
+export function sanitizeFourDigitDate(raw: string): string {
+  if (!raw) return '';
+  const parts = raw.split('-');
+  if (parts[0] && parts[0].length > 4) {
+    parts[0] = parts[0].slice(0, 4);
+  }
+  return parts.join('-');
+}
+
+/** 4자리 연도(YYYY-MM-DD, 1900~9999) 유효성 검증 */
+export function isValidFourDigitDate(value: string): boolean {
+  if (!value) return false;
+  const parts = value.split('-');
+  if (parts.length !== 3) return false;
+  const [y, m, d] = parts;
+  if (y.length !== 4 || m.length !== 2 || d.length !== 2) return false;
+  const yearNum = Number(y);
+  if (Number.isNaN(yearNum) || yearNum < 1900 || yearNum > 9999) return false;
+  return !Number.isNaN(Date.parse(value));
+}
+
+/** 세부 항목 기간 전체 표기 (예: '2027-01-01 ~ 2027-06-30', '2027-01-01 ~ 미정') */
+export function formatSubDateRange(
+  startDate: string | null | undefined,
+  endDate: string | null | undefined
+): string | null {
+  const s = startDate?.trim() || '';
+  const e = endDate?.trim() || '';
+  if (!s && !e) return null;
+  if (s && e) return `${s} ~ ${e}`;
+  if (s) return `${s} ~ 미정`;
+  return `미정 ~ ${e}`;
+}
+
+function toShortYmd(ymd: string): string {
+  const match = ymd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return ymd;
+  return `${match[1].slice(2)}.${match[2]}.${match[3]}`;
+}
+
+/** 9x9 그리드 셀용 축약 기간 표기 (예: '27.01.01~27.06.30', '27.01.01~', '~27.06.30') */
+export function formatSubDateRangeCompact(
+  startDate: string | null | undefined,
+  endDate: string | null | undefined
+): string | null {
+  const s = startDate?.trim() || '';
+  const e = endDate?.trim() || '';
+  if (!s && !e) return null;
+  if (s && e) return `${toShortYmd(s)}~${toShortYmd(e)}`;
+  if (s) return `${toShortYmd(s)}~`;
+  return `~${toShortYmd(e)}`;
 }
 
 /** ISO 시각 -> KST 포맷 (YYYY-MM-DD HH:mm) */

@@ -29,6 +29,8 @@ import {
   GRID_TO_SLOT,
   STATUS_BADGE_CLASS,
   formatBoardTitle,
+  formatSubDateRange,
+  formatSubDateRangeCompact,
   resolveBlockColors,
   calcMainProgress,
 } from '@/lib/mandalartTypes';
@@ -641,6 +643,18 @@ export default function MandalartPage() {
                                     `${blockMain.id}:${innerSlot}`
                                   ) || null
                                 : null;
+                              const subDateRange = subItem
+                                ? formatSubDateRange(
+                                    subItem.start_date,
+                                    subItem.end_date
+                                  )
+                                : null;
+                              const subDateCompact = subItem
+                                ? formatSubDateRangeCompact(
+                                    subItem.start_date,
+                                    subItem.end_date
+                                  )
+                                : null;
 
                               return (
                                 <div
@@ -663,10 +677,14 @@ export default function MandalartPage() {
                                   title={
                                     isEditMode
                                       ? blockMain
-                                        ? `더블 클릭하여 세부 항목 #${innerSlot} 입력/수정`
+                                        ? `더블 클릭하여 세부 항목 #${innerSlot} 입력/수정${
+                                            subDateRange ? ` (${subDateRange})` : ''
+                                          }`
                                         : '먼저 이 블록의 중앙 메인 항목을 생성하세요'
                                       : subItem
-                                      ? '더블 클릭하여 세부 항목 상세 보기'
+                                      ? `더블 클릭하여 세부 항목 상세 보기${
+                                          subDateRange ? ` (${subDateRange})` : ''
+                                        }`
                                       : undefined
                                   }
                                 >
@@ -682,13 +700,20 @@ export default function MandalartPage() {
                                         {subItem.title}
                                       </span>
                                       {showProgress && (
-                                        <span
-                                          className={`font-sans mt-1 px-1.5 py-0.5 rounded text-xs font-extrabold whitespace-nowrap ${
-                                            STATUS_BADGE_CLASS[subItem.status]
-                                          }`}
-                                        >
-                                          {subItem.status} {subItem.progress_pct}%
-                                        </span>
+                                        <>
+                                          <span
+                                            className={`font-sans mt-1 px-1.5 py-0.5 rounded text-xs font-extrabold whitespace-nowrap ${
+                                              STATUS_BADGE_CLASS[subItem.status]
+                                            }`}
+                                          >
+                                            {subItem.status} {subItem.progress_pct}%
+                                          </span>
+                                          {subDateCompact && (
+                                            <span className="font-mono mt-0.5 text-[10px] font-bold text-slate-500 whitespace-nowrap">
+                                              {subDateCompact}
+                                            </span>
+                                          )}
+                                        </>
                                       )}
                                     </>
                                   ) : (
