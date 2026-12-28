@@ -110,7 +110,6 @@ export type WorkoutLogItem = {
   set_details: WorkoutSetDetail[];
   total_reps: number | null;
   max_weight_kg: number | null;
-  total_volume_kg: number | null;
   rpe: number | null;
   memo: string | null;
   created_at: string;
@@ -141,7 +140,6 @@ export type WorkoutLogDetailRow = {
   set_details: WorkoutSetDetail[];
   total_reps: number | null;
   max_weight_kg: number | null;
-  total_volume_kg: number | null;
   rpe: number | null;
   log_memo: string | null;
 };
@@ -216,17 +214,20 @@ export function formatCleanNumber(val: number | null | undefined): string {
 /** 메인 테이블 '세트 횟수 / 이동 거리' 셀 요약 표시 */
 export function formatPrimaryMetric(row: WorkoutLogDetailRow): string {
   if (row.distance_km !== null && row.distance_km > 0) {
-    const dist = `${formatCleanNumber(row.distance_km)} (km)`;
+    const dist = `${formatCleanNumber(row.distance_km)}km`;
     if (row.total_duration_min !== null && row.total_duration_min > 0) {
       return `${dist} · ${formatCleanNumber(row.total_duration_min)}분`;
     }
     return dist;
   }
   if (row.set_count !== null && row.set_count > 0) {
-    return `${row.set_count} (세트)`;
+    if (row.total_duration_min !== null && row.total_duration_min > 0) {
+      return `${row.set_count}세트 · ${formatCleanNumber(row.total_duration_min)}분`;
+    }
+    return `${row.set_count}세트`;
   }
   if (row.total_duration_min !== null && row.total_duration_min > 0) {
-    return `${formatCleanNumber(row.total_duration_min)} (분)`;
+    return `${formatCleanNumber(row.total_duration_min)}분`;
   }
   return '-';
 }
@@ -250,6 +251,13 @@ export function toYmd(date: Date): string {
 export function parseYmdToDate(ymd: string): Date {
   const [y, m, d] = ymd.split('-').map(Number);
   return new Date(y, (m || 1) - 1, d || 1, 12, 0, 0);
+}
+
+/** YYYY-MM-DD -> 한글 요일 반환 (예: '월') */
+export function getKoreanWeekday(ymd: string): string {
+  const dt = parseYmdToDate(ymd);
+  const labels = ['일', '월', '화', '수', '목', '금', '토'];
+  return labels[dt.getDay()] || '';
 }
 
 /** 해당 날짜가 속한 주 (월요일 ~ 일요일) 시작일·종료일 계산 */
@@ -333,10 +341,6 @@ export function normalizeWorkoutDetailRow(
     max_weight_kg:
       raw.max_weight_kg !== null && raw.max_weight_kg !== undefined
         ? Number(raw.max_weight_kg)
-        : null,
-    total_volume_kg:
-      raw.total_volume_kg !== null && raw.total_volume_kg !== undefined
-        ? Number(raw.total_volume_kg)
         : null,
     rpe:
       raw.rpe !== null && raw.rpe !== undefined ? Number(raw.rpe) : null,

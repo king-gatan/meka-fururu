@@ -51,23 +51,21 @@ export default function ExerciseDetailModal({
 
   const prStats = useMemo(() => {
     let maxWeight = 0;
-    let maxVolume = 0;
+    let totalSets = 0;
     let maxDistance = 0;
-    let totalSessions = exerciseLogs.length;
+    const totalSessions = exerciseLogs.length;
 
     exerciseLogs.forEach((l) => {
+      totalSets += l.set_count || 0;
       if (l.max_weight_kg && l.max_weight_kg > maxWeight) {
         maxWeight = l.max_weight_kg;
-      }
-      if (l.total_volume_kg && l.total_volume_kg > maxVolume) {
-        maxVolume = l.total_volume_kg;
       }
       if (l.distance_km && l.distance_km > maxDistance) {
         maxDistance = l.distance_km;
       }
     });
 
-    return { maxWeight, maxVolume, maxDistance, totalSessions };
+    return { maxWeight, totalSets, maxDistance, totalSessions };
   }, [exerciseLogs]);
 
   const imgUrl = getExerciseImageUrl(exercise.id);
@@ -224,16 +222,18 @@ export default function ExerciseDetailModal({
                   {prStats.totalSessions}회
                 </div>
               </div>
+              <div className="bg-sky-50/70 border border-sky-200/70 rounded-xl p-2.5">
+                <div className="text-[10px] font-bold text-sky-700">누적 세트</div>
+                <div className="text-base font-black text-sky-900 mt-0.5">
+                  {prStats.totalSets > 0
+                    ? `${prStats.totalSets.toLocaleString('ko-KR')}세트`
+                    : '-'}
+                </div>
+              </div>
               <div className="bg-amber-50/70 border border-amber-200/70 rounded-xl p-2.5">
                 <div className="text-[10px] font-bold text-amber-700">최고 중량</div>
                 <div className="text-base font-black text-amber-900 mt-0.5">
                   {prStats.maxWeight > 0 ? `${formatCleanNumber(prStats.maxWeight)}kg` : '-'}
-                </div>
-              </div>
-              <div className="bg-sky-50/70 border border-sky-200/70 rounded-xl p-2.5">
-                <div className="text-[10px] font-bold text-sky-700">최대 1회 볼륨</div>
-                <div className="text-base font-black text-sky-900 mt-0.5">
-                  {prStats.maxVolume > 0 ? `${formatCleanNumber(prStats.maxVolume)}kg` : '-'}
                 </div>
               </div>
               <div className="bg-emerald-50/70 border border-emerald-200/70 rounded-xl p-2.5">
@@ -282,11 +282,6 @@ export default function ExerciseDetailModal({
                         {log.max_weight_kg !== null && log.max_weight_kg > 0 && (
                           <span className="ml-2 text-slate-700">
                             · 최고 {formatCleanNumber(log.max_weight_kg)}kg
-                          </span>
-                        )}
-                        {log.total_volume_kg !== null && log.total_volume_kg > 0 && (
-                          <span className="ml-2 text-slate-500 font-bold">
-                            (볼륨 {formatCleanNumber(log.total_volume_kg)}kg)
                           </span>
                         )}
                       </div>

@@ -7,7 +7,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Calendar,
-  Flame,
   Trophy,
   Activity,
 } from 'lucide-react';
@@ -28,7 +27,7 @@ type Props = {
 };
 
 type StatTab = 'weekly' | 'monthly';
-type ChartMetric = 'sets' | 'volume' | 'distance';
+type ChartMetric = 'sets' | 'duration' | 'distance';
 
 export default function WorkoutStatsModal({
   allLogs,
@@ -138,17 +137,16 @@ export default function WorkoutStatsModal({
   const stats = useMemo(() => {
     const activeDates = new Set<string>();
     let totalSets = 0;
-    let totalVolume = 0;
     let totalDistance = 0;
     let totalDuration = 0;
 
     const dailyMap = new Map<
       string,
-      { sets: number; volume: number; distance: number; count: number }
+      { sets: number; duration: number; distance: number; count: number }
     >();
     const partMap = new Map<
       BodyPartMajor,
-      { count: number; sets: number; volume: number }
+      { count: number; sets: number }
     >();
     const exercisePrMap = new Map<
       string,
@@ -156,8 +154,8 @@ export default function WorkoutStatsModal({
         name: string;
         part: BodyPartMajor;
         count: number;
+        totalSets: number;
         maxWeight: number;
-        totalVolume: number;
         totalDistance: number;
       }
     >();
@@ -165,23 +163,21 @@ export default function WorkoutStatsModal({
     periodLogs.forEach((l) => {
       activeDates.add(l.workout_date);
       const sets = l.set_count || 0;
-      const vol = l.total_volume_kg || 0;
       const dist = l.distance_km || 0;
       const dur = l.total_duration_min || 0;
 
       totalSets += sets;
-      totalVolume += vol;
       totalDistance += dist;
       totalDuration += dur;
 
       const dCur = dailyMap.get(l.workout_date) || {
         sets: 0,
-        volume: 0,
+        duration: 0,
         distance: 0,
         count: 0,
       };
       dCur.sets += sets;
-      dCur.volume += vol;
+      dCur.duration += dur;
       dCur.distance += dist;
       dCur.count += 1;
       dailyMap.set(l.workout_date, dCur);
@@ -189,26 +185,24 @@ export default function WorkoutStatsModal({
       const pCur = partMap.get(l.body_part_major) || {
         count: 0,
         sets: 0,
-        volume: 0,
       };
       pCur.count += 1;
       pCur.sets += sets;
-      pCur.volume += vol;
       partMap.set(l.body_part_major, pCur);
 
       const eCur = exercisePrMap.get(l.exercise_id) || {
         name: l.exercise_name,
         part: l.body_part_major,
         count: 0,
+        totalSets: 0,
         maxWeight: 0,
-        totalVolume: 0,
         totalDistance: 0,
       };
       eCur.count += 1;
+      eCur.totalSets += sets;
       if (l.max_weight_kg && l.max_weight_kg > eCur.maxWeight) {
         eCur.maxWeight = l.max_weight_kg;
       }
-      eCur.totalVolume += vol;
       eCur.totalDistance += dist;
       exercisePrMap.set(l.exercise_id, eCur);
     });
@@ -218,8 +212,8 @@ export default function WorkoutStatsModal({
       const value =
         chartMetric === 'sets'
           ? data?.sets || 0
-          : chartMetric === 'volume'
-          ? data?.volume || 0
+          : chartMetric === 'duration'
+          ? data?.duration || 0
           : data?.distance || 0;
       return {
         ...slot,
@@ -242,14 +236,18 @@ export default function WorkoutStatsModal({
       .sort((a, b) => b.count - a.count || b.sets - a.sets);
 
     const topExercises = Array.from(exercisePrMap.values())
-      .sort((a, b) => b.count - a.count || b.totalVolume - a.totalVolume)
+      .sort(
+        (a, b) =>
+          b.count - a.count ||
+          b.totalSets - a.totalSets ||
+          b.maxWeight - a.maxWeight
+      )
       .slice(0, 6);
 
     return {
       workoutDays: activeDates.size,
       totalLogs: periodLogs.length,
       totalSets,
-      totalVolume,
       totalDistance,
       totalDuration,
       chartBars,
@@ -260,7 +258,7 @@ export default function WorkoutStatsModal({
   }, [periodLogs, periodInfo.slots, chartMetric]);
 
   const metricUnit =
-    chartMetric === 'sets' ? '세트' : chartMetric === 'volume' ? 'kg' : 'km';
+    chartMetric === 'sets' ? '세트' : chartMetric === 'duration' ? '분' : 'km';
 
   return (
     <div
@@ -347,8 +345,8 @@ export default function WorkoutStatsModal({
 
         {/* 통계 본문 */}
         <div className="overflow-y-auto p-5 space-y-5 bg-[#f9fafb]">
-          {/* KPI 요약 카드 4개 */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {/* KPI 요약 카드 3개 */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="bg-white border border-slate-200 rounded-xl p-3.5">
               <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-slate-500">
                 <Calendar className="w-3.5 h-3.5 text-[#1b4d5c]" /> 운동 일수
@@ -357,7 +355,7 @@ export default function WorkoutStatsModal({
                 {stats.workoutDays}일
               </div>
               <div className="text-[11px] font-semibold text-slate-400">
-                총 {stats.totalLogs}건 수행
+                총 {stats.totalLogs}종목 수행
               </div>
             </div>
 
@@ -370,18 +368,6 @@ export default function WorkoutStatsModal({
               </div>
               <div className="text-[11px] font-semibold text-slate-400">
                 종목 시간 합 {formatCleanNumber(stats.totalDuration)}분
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-xl p-3.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-slate-500">
-                <Flame className="w-3.5 h-3.5 text-orange-500" /> 총 볼륨
-              </div>
-              <div className="text-xl font-black text-orange-600 mt-1">
-                {formatCleanNumber(stats.totalVolume)}kg
-              </div>
-              <div className="text-[11px] font-semibold text-slate-400">
-                중량 × 횟수 합계
               </div>
             </div>
 
@@ -408,7 +394,7 @@ export default function WorkoutStatsModal({
                 {(
                   [
                     { key: 'sets', label: '세트' },
-                    { key: 'volume', label: '볼륨(kg)' },
+                    { key: 'duration', label: '시간(분)' },
                     { key: 'distance', label: '거리(km)' },
                   ] as const
                 ).map((m, idx) => (
@@ -442,7 +428,7 @@ export default function WorkoutStatsModal({
                   <div
                     key={bar.ymd}
                     className="flex-1 h-full flex flex-col items-center justify-end group"
-                    title={`${bar.ymd}: ${formatCleanNumber(bar.value)}${metricUnit} (${bar.logCount}건)`}
+                    title={`${bar.ymd}: ${formatCleanNumber(bar.value)}${metricUnit} (${bar.logCount}종목)`}
                   >
                     {tab === 'weekly' && bar.value > 0 && (
                       <span className="text-[10px] font-mono font-extrabold text-[#1b4d5c] mb-1">
@@ -571,9 +557,9 @@ export default function WorkoutStatsModal({
                         {ex.totalDistance > 0 && (
                           <div>누적 {formatCleanNumber(ex.totalDistance)}km</div>
                         )}
-                        {ex.totalVolume > 0 && (
+                        {ex.totalSets > 0 && (
                           <div className="text-[10px] text-slate-500">
-                            볼륨 {formatCleanNumber(ex.totalVolume)}kg
+                            누적 {ex.totalSets}세트
                           </div>
                         )}
                       </div>

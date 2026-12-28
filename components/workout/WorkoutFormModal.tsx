@@ -30,6 +30,7 @@ import {
 type Props = {
   exercises: ExerciseItem[];
   todayStr: string;
+  defaultDate?: string;
   editLogId: string | null; // null이면 추가 모드, 값이 있으면 해당 log_id 편집 모드
   onClose: () => void;
   onSaved: (message: string) => void;
@@ -83,6 +84,7 @@ function createEmptyEntry(defaultExerciseId: string): LogEntryDraft {
 export default function WorkoutFormModal({
   exercises,
   todayStr,
+  defaultDate,
   editLogId,
   onClose,
   onSaved,
@@ -106,7 +108,7 @@ export default function WorkoutFormModal({
   );
   const [loadedLog, setLoadedLog] = useState<WorkoutLogItem | null>(null);
 
-  const [workoutDate, setWorkoutDate] = useState(todayStr);
+  const [workoutDate, setWorkoutDate] = useState(defaultDate || todayStr);
   const [locationType, setLocationType] = useState<LocationType>('헬스장');
   const [locationName, setLocationName] = useState('');
   const [sessionDurationMin, setSessionDurationMin] = useState('');
@@ -827,18 +829,14 @@ export default function WorkoutFormModal({
                 const selectedEx = exerciseMap.get(entry.exercise_id) || null;
                 const tracking = selectedEx?.tracking_type || '중량·횟수';
 
-                // 실시간 중량·볼륨 미리보기
+                // 실시간 최고 중량 · 총 횟수 미리보기
                 let previewMaxW = 0;
-                let previewVol = 0;
                 let previewReps = 0;
                 entry.sets.forEach((s) => {
                   const w = Number(s.weight_kg);
                   const r = parseInt(s.reps, 10);
                   if (!Number.isNaN(w) && w > previewMaxW) previewMaxW = w;
                   if (!Number.isNaN(r) && r > 0) previewReps += r;
-                  if (!Number.isNaN(w) && !Number.isNaN(r) && w >= 0 && r > 0) {
-                    previewVol += w * r;
-                  }
                 });
 
                 return (
@@ -894,7 +892,6 @@ export default function WorkoutFormModal({
                           <span>
                             세트별 기록 ({entry.sets.length}세트
                             {previewMaxW > 0 && ` · 최고 ${formatCleanNumber(previewMaxW)}kg`}
-                            {previewVol > 0 && ` · 볼륨 ${formatCleanNumber(previewVol)}kg`}
                             {previewReps > 0 && ` · 총 ${previewReps}회`})
                           </span>
                           <div className="flex items-center gap-1.5">
