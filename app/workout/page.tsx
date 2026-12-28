@@ -367,7 +367,7 @@ export default function WorkoutPage() {
                   key={group.date}
                   className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden"
                 >
-                  {/* 일자 상단 바 (유지) */}
+                  {/* 일자 상단 바 */}
                   <div className="bg-[#eef4f6] border-b border-slate-200 px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1.5 font-mono text-sm sm:text-base font-black text-[#1b4d5c]">
@@ -450,7 +450,7 @@ export default function WorkoutPage() {
                     </div>
                   </div>
 
-                  {/* 본문: 운동 종목 (세트/거리) 1~2줄 컴팩트 칩 나열 */}
+                  {/* 본문: 부위 뱃지 + 운동 종목 (세트/거리) 1~2줄 컴팩트 칩 나열 */}
                   <div className="px-4 sm:px-5 py-3 flex flex-wrap items-center gap-2">
                     {group.logs.map((row) => {
                       const metric = formatPrimaryMetric(row);
@@ -458,22 +458,32 @@ export default function WorkoutPage() {
                       return (
                         <div
                           key={row.log_id}
-                          className="group inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1.5 rounded-xl bg-[#f8fafb] hover:bg-[#eef5f7] border border-slate-200 hover:border-[#1b4d5c]/40 transition-colors"
+                          className="group inline-flex items-center gap-1.5 pl-2 pr-1.5 py-1.5 rounded-xl bg-[#f8fafb] hover:bg-[#eef5f7] border border-slate-200 hover:border-[#1b4d5c]/40 transition-colors"
                           title={buildChipTooltip(row)}
                         >
                           <button
                             type="button"
                             onClick={() => setDetailExerciseId(row.exercise_id)}
-                            className="inline-flex items-baseline gap-1 text-left cursor-pointer"
+                            className="inline-flex items-center gap-1.5 text-left cursor-pointer"
                           >
-                            <span className="text-xs sm:text-[13px] font-extrabold text-slate-900 group-hover:text-[#1b4d5c] group-hover:underline">
-                              {row.exercise_name}
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold border leading-none shrink-0 ${
+                                BODY_PART_BADGE_CLASS[row.body_part_major]
+                              }`}
+                            >
+                              {row.body_part_major}
                             </span>
-                            {metric !== '-' && (
-                              <span className="text-xs font-bold text-[#1b4d5c]">
-                                ({metric})
+
+                            <span className="inline-flex items-baseline gap-1">
+                              <span className="text-xs sm:text-[13px] font-extrabold text-slate-900 group-hover:text-[#1b4d5c] group-hover:underline">
+                                {row.exercise_name}
                               </span>
-                            )}
+                              {metric !== '-' && (
+                                <span className="text-xs font-bold text-[#1b4d5c]">
+                                  ({metric})
+                                </span>
+                              )}
+                            </span>
                           </button>
 
                           <button
