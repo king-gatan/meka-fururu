@@ -140,6 +140,13 @@ export type ProgramRunLogItem = {
   updated_at: string;
 };
 
+/** 로컬 폴더 스캔 결과 단일 파일 타입 */
+export type RawScannedFile = {
+  rawRelativePath: string;
+  content: string;
+  lineCount: number;
+};
+
 /** CRT GREEN / AMBER 컬러 토큰 (Tailwind JIT 안전 정적 클래스) */
 export const CRT_THEME_STYLES: Record<
   CrtTheme,
@@ -225,6 +232,121 @@ export const RUN_STATUS_BADGE: Record<RunStatus, string> = {
   중단: 'bg-slate-800/90 text-slate-300 border-slate-500/60',
 };
 
+/** 로컬 폴더 임포트/동기화 공통 제한 및 자동 제외 규칙 */
+export const MAX_IMPORT_FILE_BYTES = 512 * 1024; // 512KB
+
+export const IGNORED_DIR_NAMES = new Set([
+  '.git',
+  '.svn',
+  '.hg',
+  'node_modules',
+  '__pycache__',
+  '.venv',
+  'venv',
+  'env',
+  '.next',
+  '.nuxt',
+  'dist',
+  'build',
+  'out',
+  '.cache',
+  '.idea',
+  '.vscode',
+  '.pytest_cache',
+  '.mypy_cache',
+  '.ruff_cache',
+  'coverage',
+  'target',
+  'bin',
+  'obj',
+]);
+
+export const IGNORED_FILE_NAMES = new Set([
+  '.ds_store',
+  'thumbs.db',
+  'desktop.ini',
+  'package-lock.json',
+  'yarn.lock',
+  'pnpm-lock.yaml',
+  'poetry.lock',
+]);
+
+export const IGNORED_BINARY_EXTS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.bmp',
+  '.ico',
+  '.psd',
+  '.exe',
+  '.dll',
+  '.so',
+  '.dylib',
+  '.pyc',
+  '.pyo',
+  '.pyd',
+  '.class',
+  '.jar',
+  '.zip',
+  '.tar',
+  '.gz',
+  '.tgz',
+  '.7z',
+  '.rar',
+  '.pdf',
+  '.doc',
+  '.docx',
+  '.xls',
+  '.xlsx',
+  '.ppt',
+  '.pptx',
+  '.mp3',
+  '.wav',
+  '.flac',
+  '.ogg',
+  '.mp4',
+  '.mov',
+  '.avi',
+  '.webm',
+  '.mkv',
+  '.ttf',
+  '.otf',
+  '.woff',
+  '.woff2',
+  '.eot',
+  '.db',
+  '.sqlite',
+  '.sqlite3',
+  '.pkl',
+  '.pickle',
+  '.pt',
+  '.pth',
+  '.onnx',
+  '.safetensors',
+  '.bin',
+]);
+
+const ENTRY_FILE_PRIORITY = [
+  'main.py',
+  'app.py',
+  'run.py',
+  'cli.py',
+  'manage.py',
+  'index.ts',
+  'index.tsx',
+  'main.ts',
+  'server.ts',
+  'index.js',
+  'main.js',
+  'server.js',
+  'page.tsx',
+  'main.cpp',
+  'main.c',
+  'main.java',
+];
+
 /** 상대 경로 정규화 (\ -> /, 앞뒤 슬래시·중복 슬래시·./ 제거) */
 export function normalizeCodeFilePath(raw: string): string {
   return raw
@@ -262,6 +384,79 @@ export function joinCodeFilePath(dirPath: string, fileName: string): string {
   const cleanFile = normalizeCodeFilePath(fileName);
   if (!cleanFile) return '';
   return cleanDir ? `${cleanDir}/${cleanFile}` : cleanFile;
+}
+
+/** 로컬 폴더 임포트 시 제외해야 할 상대 경로 판별 */
+export function shouldSkipRelativePath(relPath: string): boolean {
+  const normalized = normalizeCodeFilePath(relPath);
+  if (!normalized) return true;
+  const segments = normalized.split('/');
+  const fileNameLower = segments[segments.length - 1].toLowerCase();
+
+  if (IGNORED_FILE_NAMES.has(fileNameLower)) return true;
+
+  for (let i = 0; i < segments.length - 1; i++) {
+    if (IGNORED_DIR_NAMES.has(segments[i].toLowerCase())) {
+      return true;
+    }
+  }
+
+  const dotIdx = fileNameLower.lastIndexOf('.');
+  if (dotIdx >= 0) {
+    const ext = fileNameLower.slice(dotIdx);
+    if (IGNORED_BINARY_EXTS.has(ext)) return true;
+  }
+
+  return false;
+}
+
+/** 브라우저 폴더 선택 File 목록을 텍스트 소스 파일 배열로 스캔 */
+export async function scanFolderFileList(fileList: File[]): Promise<{
+  scanned: RawScannedFile[];
+  skippedCount: number;
+  rootFolderName: string;
+}> {
+  const scanned: RawScannedFile[] = [];
+  let skippedCount = 0;
+
+  for (const file of fileList) {
+    const rel = normalizeCodeFilePath(
+      (file as File & { webkitRelativePath?: string }).webkitRelativePath ||
+        file.name
+    );
+
+    if (shouldSkipRelativePath(rel) || file.size > MAX_IMPORT_FILE_BYTES) {
+      skippedCount += 1;
+      continue;
+    }
+
+    try {
+      const text = await file.text();
+      if (!text.trim() || text.includes('\u0000')) {
+        skippedCount += 1;
+        continue;
+      }
+      scanned.push({
+        rawRelativePath: rel,
+        content: text,
+        lineCount: text.split('\n').length,
+      });
+    } catch {
+      skippedCount += 1;
+    }
+  }
+
+  const firstSegments = new Set(
+    scanned.map((rf) => rf.rawRelativePath.split('/')[0]).filter(Boolean)
+  );
+  const rootFolderName =
+    scanned.length > 0 &&
+    firstSegments.size === 1 &&
+    scanned.every((rf) => rf.rawRelativePath.includes('/'))
+      ? Array.from(firstSegments)[0]
+      : '';
+
+  return { scanned, skippedCount, rootFolderName };
 }
 
 /** 파일 확장자 기반 코드 언어 자동 추론 */
@@ -328,6 +523,54 @@ export function detectLanguageFromFileName(
     default:
       return fallback;
   }
+}
+
+/** 스캔된 파일 목록에서 가장 비중이 높은 주 개발 언어(ProgramLanguage) 추론 */
+export function detectPrimaryLanguageFromFiles(
+  paths: string[]
+): ProgramLanguage {
+  const counts = new Map<ProgramLanguage, number>();
+  const validSet = new Set<string>(PROGRAM_LANGUAGES);
+
+  for (const p of paths) {
+    const detected = detectLanguageFromFileName(p, '기타');
+    if (detected === 'JSON/YAML' || detected === '기타') continue;
+    if (validSet.has(detected)) {
+      const lang = detected as ProgramLanguage;
+      counts.set(lang, (counts.get(lang) || 0) + 1);
+    }
+  }
+
+  let best: ProgramLanguage = 'Python';
+  let maxCount = 0;
+  counts.forEach((cnt, lang) => {
+    if (cnt > maxCount) {
+      maxCount = cnt;
+      best = lang;
+    }
+  });
+
+  return maxCount > 0 ? best : '기타';
+}
+
+/** 스캔된 파일들 중 대표 진입 파일(rawRelativePath) 자동 추천 */
+export function guessEntryFileId(files: RawScannedFile[]): string | null {
+  let bestId: string | null = null;
+  let bestScore = Number.POSITIVE_INFINITY;
+
+  for (const f of files) {
+    const { baseName } = splitCodeFilePath(f.rawRelativePath);
+    const prio = ENTRY_FILE_PRIORITY.indexOf(baseName.toLowerCase());
+    if (prio === -1) continue;
+    const depth = f.rawRelativePath.split('/').length;
+    const score = depth * 100 + prio;
+    if (score < bestScore) {
+      bestScore = score;
+      bestId = f.rawRelativePath;
+    }
+  }
+
+  return bestId;
 }
 
 /** DB 언어 라벨 -> highlight.js 언어 ID 매핑 */

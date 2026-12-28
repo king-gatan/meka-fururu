@@ -7,7 +7,7 @@ import {
   FileCode2,
   Folder,
   FolderOpen,
-  FolderInput,
+  RefreshCw,
   FileUp,
   ChevronRight,
   ChevronDown,
@@ -33,11 +33,14 @@ import {
   type ProgramSummaryItem,
   type ProgramCodeItem,
   type CodeLanguage,
+  type RawScannedFile,
   CRT_THEME_STYLES,
   CODE_LANGUAGES,
+  MAX_IMPORT_FILE_BYTES,
   normalizeCodeFilePath,
   splitCodeFilePath,
   joinCodeFilePath,
+  scanFolderFileList,
   detectLanguageFromFileName,
   mapToHljsLanguage,
   suggestUniqueNextVersion,
@@ -72,102 +75,6 @@ type CodeModalMode =
   | { kind: 'new_file'; initialDirPath?: string }
   | { kind: 'new_version'; baseCode: ProgramCodeItem }
   | { kind: 'edit'; targetCode: ProgramCodeItem };
-
-/** 로컬 폴더 임포트 시 자동 제외할 디렉터리 및 바이너리 확장자 */
-const IGNORED_DIR_NAMES = new Set([
-  '.git',
-  '.svn',
-  '.hg',
-  'node_modules',
-  '__pycache__',
-  '.venv',
-  'venv',
-  'env',
-  '.next',
-  '.nuxt',
-  'dist',
-  'build',
-  'out',
-  '.cache',
-  '.idea',
-  '.vscode',
-  '.pytest_cache',
-  '.mypy_cache',
-  '.ruff_cache',
-  'coverage',
-  'target',
-  'bin',
-  'obj',
-]);
-
-const IGNORED_FILE_NAMES = new Set([
-  '.ds_store',
-  'thumbs.db',
-  'desktop.ini',
-  'package-lock.json',
-  'yarn.lock',
-  'pnpm-lock.yaml',
-  'poetry.lock',
-]);
-
-const IGNORED_BINARY_EXTS = new Set([
-  '.png',
-  '.jpg',
-  '.jpeg',
-  '.gif',
-  '.webp',
-  '.bmp',
-  '.ico',
-  '.psd',
-  '.exe',
-  '.dll',
-  '.so',
-  '.dylib',
-  '.pyc',
-  '.pyo',
-  '.pyd',
-  '.class',
-  '.jar',
-  '.zip',
-  '.tar',
-  '.gz',
-  '.tgz',
-  '.7z',
-  '.rar',
-  '.pdf',
-  '.doc',
-  '.docx',
-  '.xls',
-  '.xlsx',
-  '.ppt',
-  '.pptx',
-  '.mp3',
-  '.wav',
-  '.flac',
-  '.ogg',
-  '.mp4',
-  '.mov',
-  '.avi',
-  '.webm',
-  '.mkv',
-  '.ttf',
-  '.otf',
-  '.woff',
-  '.woff2',
-  '.eot',
-  '.db',
-  '.sqlite',
-  '.sqlite3',
-  '.pkl',
-  '.pickle',
-  '.pt',
-  '.pth',
-  '.onnx',
-  '.safetensors',
-  '.bin',
-]);
-
-const MAX_IMPORT_FILE_BYTES = 512 * 1024; // 512KB
 
 /** 상대 경로 목록을 재귀 디렉터리 트리 구조로 변환 */
 function buildExplorerTree(groups: FileGroup[]): {
@@ -320,7 +227,7 @@ export default function ProgramCodesSection({
   );
   const [copied, setCopied] = useState(false);
   const [modalMode, setModalMode] = useState<CodeModalMode | null>(null);
-  const [folderImportOpen, setFolderImportOpen] = useState(false);
+  const [folderSyncOpen, setFolderSyncOpen] = useState(false);
 
   // 목록이 갱신되었을 때 유효한 파일·버전 자동 유지
   useEffect(() => {
@@ -559,11 +466,11 @@ export default function ProgramCodesSection({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setFolderImportOpen(true)}
+            onClick={() => setFolderSyncOpen(true)}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border ${t.borderStrong} ${t.textBright} hover:bg-white/10 text-xs font-bold cursor-pointer`}
-            title="로컬 폴더를 선택해 디렉터리 구조 그대로 일괄 임포트"
+            title="로컬 폴더를 다시 스캔해 신규·변경된 파일만 새 버전으로 동기화"
           >
-            <FolderInput className="w-3.5 h-3.5" /> IMPORT FOLDER
+            <RefreshCw className="w-3.5 h-3.5" /> SYNC FOLDER
           </button>
 
           <button
@@ -587,10 +494,10 @@ export default function ProgramCodesSection({
           <div className="flex flex-wrap items-center justify-center gap-2">
             <button
               type="button"
-              onClick={() => setFolderImportOpen(true)}
+              onClick={() => setFolderSyncOpen(true)}
               className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border ${t.borderStrong} ${t.textBright} hover:bg-white/5 text-xs font-bold cursor-pointer`}
             >
-              <FolderInput className="w-3.5 h-3.5" /> 로컬 폴더 일괄 임포트
+              <RefreshCw className="w-3.5 h-3.5" /> 로컬 폴더 동기화 (SYNC)
             </button>
             <button
               type="button"
@@ -689,10 +596,7 @@ export default function ProgramCodesSection({
                   <span className="text-xs sm:text-sm font-black truncate flex items-center gap-1">
                     {activePathParts.dirPath && (
                       <span className={`${t.textDim} font-bold`}>
-                        {activePathParts.dirPath
-                          .split('/')
-                          .join(' / ')}{' '}
-                        /
+                        {activePathParts.dirPath.split('/').join(' / ')} /
                       </span>
                     )}
                     <span className={t.textBright}>
@@ -844,16 +748,16 @@ export default function ProgramCodesSection({
         />
       )}
 
-      {/* 2. 로컬 폴더 일괄 임포트 모달 */}
-      {folderImportOpen && (
-        <FolderImportModal
+      {/* 2. 기존 프로그램 폴더 동기화(SYNC) 모달 */}
+      {folderSyncOpen && (
+        <FolderSyncModal
           crtTheme={crtTheme}
           program={program}
           fileGroups={fileGroups}
           existingDirSuggestions={existingDirSuggestions}
-          onClose={() => setFolderImportOpen(false)}
-          onImported={(firstPath, msg) => {
-            setFolderImportOpen(false);
+          onClose={() => setFolderSyncOpen(false)}
+          onSynced={(firstPath, msg) => {
+            setFolderSyncOpen(false);
             if (firstPath) setSelectedFilePath(firstPath);
             onChanged(msg);
           }}
@@ -1427,15 +1331,9 @@ function CodeFormModal({
 }
 
 /* =========================================================
- * 로컬 폴더 일괄 임포트 모달 (디렉터리 구조 유지)
+ * 기존 프로그램 로컬 폴더 동기화 모달 (SYNC FOLDER)
  * ========================================================= */
-type RawScannedFile = {
-  rawRelativePath: string;
-  content: string;
-  lineCount: number;
-};
-
-type ImportCandidate = {
+type SyncCandidate = {
   id: string;
   finalPath: string;
   language: CodeLanguage;
@@ -1447,43 +1345,20 @@ type ImportCandidate = {
   selected: boolean;
 };
 
-function shouldSkipRelativePath(relPath: string): boolean {
-  const normalized = normalizeCodeFilePath(relPath);
-  if (!normalized) return true;
-  const segments = normalized.split('/');
-  const fileNameLower = segments[segments.length - 1].toLowerCase();
-
-  if (IGNORED_FILE_NAMES.has(fileNameLower)) return true;
-
-  for (let i = 0; i < segments.length - 1; i++) {
-    if (IGNORED_DIR_NAMES.has(segments[i].toLowerCase())) {
-      return true;
-    }
-  }
-
-  const dotIdx = fileNameLower.lastIndexOf('.');
-  if (dotIdx >= 0) {
-    const ext = fileNameLower.slice(dotIdx);
-    if (IGNORED_BINARY_EXTS.has(ext)) return true;
-  }
-
-  return false;
-}
-
-function FolderImportModal({
+function FolderSyncModal({
   crtTheme,
   program,
   fileGroups,
   existingDirSuggestions,
   onClose,
-  onImported,
+  onSynced,
 }: {
   crtTheme: CrtTheme;
   program: ProgramSummaryItem;
   fileGroups: FileGroup[];
   existingDirSuggestions: string[];
   onClose: () => void;
-  onImported: (firstPath: string | null, msg: string) => void;
+  onSynced: (firstPath: string | null, msg: string) => void;
 }) {
   const t = CRT_THEME_STYLES[crtTheme];
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -1491,16 +1366,16 @@ function FolderImportModal({
   const [stripRootFolder, setStripRootFolder] = useState(true);
   const [targetPrefixDir, setTargetPrefixDir] = useState('');
   const [initialVersion, setInitialVersion] = useState('v1.0.0');
-  const [batchChangelog, setBatchChangelog] = useState('로컬 폴더 일괄 임포트');
+  const [batchChangelog, setBatchChangelog] = useState('로컬 폴더 동기화');
 
   const [rawFiles, setRawFiles] = useState<RawScannedFile[]>([]);
+  const [detectedRootName, setDetectedRootName] = useState('');
   const [skippedCount, setSkippedCount] = useState(0);
   const [selectedMap, setSelectedMap] = useState<Record<string, boolean>>({});
   const [isScanning, setIsScanning] = useState(false);
-  const [isImporting, setIsImporting] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // React/TS 호환을 위해 DOM 속성으로 webkitdirectory 직접 설정
   useEffect(() => {
     const el = folderInputRef.current;
     if (el) {
@@ -1514,24 +1389,14 @@ function FolderImportModal({
     [fileGroups]
   );
 
-  // 스캔된 원본 파일 + 옵션(루트 제거, 대상 폴더, 초기 버전) 기준으로 임포트 후보 실시간 계산
-  const candidates = useMemo<ImportCandidate[]>(() => {
+  const candidates = useMemo<SyncCandidate[]>(() => {
     const fallbackLang = (
       CODE_LANGUAGES.includes(program.primary_language as CodeLanguage)
         ? program.primary_language
         : '기타'
     ) as CodeLanguage;
 
-    const firstSegments = new Set(
-      rawFiles
-        .map((rf) => rf.rawRelativePath.split('/')[0])
-        .filter(Boolean)
-    );
-    const hasSingleCommonRoot =
-      rawFiles.length > 0 &&
-      firstSegments.size === 1 &&
-      rawFiles.every((rf) => rf.rawRelativePath.includes('/'));
-
+    const hasSingleCommonRoot = Boolean(detectedRootName);
     const cleanInitVer = initialVersion.trim() || 'v1.0.0';
 
     return rawFiles
@@ -1544,7 +1409,7 @@ function FolderImportModal({
         if (!finalPath) return null;
 
         const existing = existingGroupMap.get(finalPath);
-        let status: ImportCandidate['status'] = 'new';
+        let status: SyncCandidate['status'] = 'new';
         let targetVersion = cleanInitVer;
         let preserveEntryFlag = false;
 
@@ -1580,10 +1445,11 @@ function FolderImportModal({
           selected,
         };
       })
-      .filter((c): c is ImportCandidate => c !== null)
+      .filter((c): c is SyncCandidate => c !== null)
       .sort((a, b) => a.finalPath.localeCompare(b.finalPath));
   }, [
     rawFiles,
+    detectedRootName,
     stripRootFolder,
     targetPrefixDir,
     initialVersion,
@@ -1603,43 +1469,17 @@ function FolderImportModal({
     setErrorMsg('');
     setSelectedMap({});
 
-    const scanned: RawScannedFile[] = [];
-    let skipped = 0;
-
-    for (const file of fileList) {
-      const rel = normalizeCodeFilePath(
-        (file as File & { webkitRelativePath?: string }).webkitRelativePath ||
-          file.name
-      );
-
-      if (shouldSkipRelativePath(rel) || file.size > MAX_IMPORT_FILE_BYTES) {
-        skipped += 1;
-        continue;
-      }
-
-      try {
-        const text = await file.text();
-        if (!text.trim() || text.includes('\u0000')) {
-          skipped += 1;
-          continue;
-        }
-        scanned.push({
-          rawRelativePath: rel,
-          content: text,
-          lineCount: text.split('\n').length,
-        });
-      } catch {
-        skipped += 1;
-      }
-    }
+    const { scanned, skippedCount: skipped, rootFolderName } =
+      await scanFolderFileList(fileList);
 
     setRawFiles(scanned);
     setSkippedCount(skipped);
+    setDetectedRootName(rootFolderName);
     setIsScanning(false);
 
     if (scanned.length === 0) {
       setErrorMsg(
-        '임포트 가능한 텍스트 소스 파일을 찾지 못했습니다. (바이너리·빈 파일·제외 폴더 제외)'
+        '동기화 가능한 텍스트 소스 파일을 찾지 못했습니다. (바이너리·빈 파일·제외 폴더 제외)'
       );
     }
   };
@@ -1657,13 +1497,13 @@ function FolderImportModal({
     setSelectedMap(next);
   };
 
-  const handleImportSubmit = async () => {
+  const handleSyncSubmit = async () => {
     if (selectedCandidates.length === 0) {
-      setErrorMsg('임포트할 파일을 1개 이상 선택하세요.');
+      setErrorMsg('동기화할 파일을 1개 이상 선택하세요.');
       return;
     }
 
-    setIsImporting(true);
+    setIsSyncing(true);
     setErrorMsg('');
 
     const rowsToInsert = selectedCandidates.map((c) => ({
@@ -1678,27 +1518,26 @@ function FolderImportModal({
       changelog: batchChangelog.trim() || null,
     }));
 
-    // 20건씩 청크 단위 일괄 등록
     const CHUNK_SIZE = 20;
     for (let i = 0; i < rowsToInsert.length; i += CHUNK_SIZE) {
       const chunk = rowsToInsert.slice(i, i + CHUNK_SIZE);
       const { error } = await supabase.from('program_codes').insert(chunk);
       if (error) {
-        setIsImporting(false);
-        setErrorMsg(`일괄 임포트 실패: ${error.message}`);
+        setIsSyncing(false);
+        setErrorMsg(`폴더 동기화 실패: ${error.message}`);
         return;
       }
     }
 
-    setIsImporting(false);
+    setIsSyncing(false);
     const newCount = selectedCandidates.filter((c) => c.status === 'new').length;
     const updCount = selectedCandidates.filter(
       (c) => c.status === 'update'
     ).length;
 
-    onImported(
+    onSynced(
       selectedCandidates[0]?.finalPath || null,
-      `[OK] 폴더 임포트 완료 (신규 ${newCount}건, 새 버전 ${updCount}건)`
+      `[OK] 폴더 동기화 완료 (신규 ${newCount}건, 새 버전 ${updCount}건)`
     );
   };
 
@@ -1718,9 +1557,9 @@ function FolderImportModal({
           className={`${t.panelAltBg} border-b ${t.border} px-5 py-3.5 flex items-center justify-between shrink-0`}
         >
           <div className="flex items-center gap-2">
-            <FolderInput className={`w-4 h-4 ${t.textBright}`} />
+            <RefreshCw className={`w-4 h-4 ${t.textBright}`} />
             <h3 className={`text-sm font-black ${t.textBright}`}>
-              $ import --folder ./ (디렉터리 구조 일괄 등록)
+              $ sync --folder ./ ({program.name} 변경분 동기화)
             </h3>
           </div>
           <button
@@ -1746,10 +1585,10 @@ function FolderImportModal({
           >
             <div className="space-y-1">
               <div className={`text-xs font-bold ${t.textBright}`}>
-                로컬 프로젝트 폴더를 선택하면 하위 디렉터리 구조 그대로 스캔합니다.
+                로컬 폴더를 선택하면 기존 스냅샷과 비교해 신규·수정된 파일만 선별합니다.
               </div>
               <div className={`text-[11px] ${t.textDim}`}>
-                자동 제외: .git, node_modules, __pycache__, .venv, dist, build, 바이너리·512KB 초과 파일
+                내용이 동일한 파일(SAME)은 자동 제외되며, 수정된 파일은 다음 버전으로 자동 증가합니다.
               </div>
             </div>
 
@@ -1762,32 +1601,32 @@ function FolderImportModal({
             />
             <button
               type="button"
-              disabled={isScanning || isImporting}
+              disabled={isScanning || isSyncing}
               onClick={() => folderInputRef.current?.click()}
               className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-black ${t.accentBg} ${t.accentHoverBg} ${t.accentText} cursor-pointer shrink-0 disabled:opacity-50`}
             >
               {isScanning ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <FolderInput className="w-3.5 h-3.5" />
+                <RefreshCw className="w-3.5 h-3.5" />
               )}
               폴더 선택
             </button>
           </div>
 
-          {/* 임포트 옵션 */}
+          {/* 동기화 옵션 */}
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
             <div className="sm:col-span-4">
               <label className={labelCls}>대상 상위 폴더 (선택)</label>
               <input
                 type="text"
-                list="folder-import-dir-suggestions"
+                list="folder-sync-dir-suggestions"
                 value={targetPrefixDir}
                 onChange={(e) => setTargetPrefixDir(e.target.value)}
-                placeholder="비우면 루트(./)에 배치"
+                placeholder="비우면 루트(./) 기준 비교"
                 className={inputCls}
               />
-              <datalist id="folder-import-dir-suggestions">
+              <datalist id="folder-sync-dir-suggestions">
                 {existingDirSuggestions.map((d) => (
                   <option key={d} value={d} />
                 ))}
@@ -1806,39 +1645,43 @@ function FolderImportModal({
             </div>
 
             <div className="sm:col-span-5">
-              <label className={labelCls}>일괄 CHANGELOG</label>
+              <label className={labelCls}>동기화 CHANGELOG</label>
               <input
                 type="text"
                 value={batchChangelog}
                 onChange={(e) => setBatchChangelog(e.target.value)}
-                placeholder="예: 초기 소스 일괄 등록"
+                placeholder="예: 리팩토링 반영"
                 className={inputCls}
               />
             </div>
 
-            <div className="sm:col-span-12">
-              <label
-                className={`inline-flex items-center gap-2 text-xs cursor-pointer ${t.text}`}
-              >
-                <input
-                  type="checkbox"
-                  checked={stripRootFolder}
-                  onChange={(e) => setStripRootFolder(e.target.checked)}
-                  className="accent-emerald-500"
-                />
-                선택한 최상위 폴더명 제외 (예: my_app/core/config.py → core/config.py)
-              </label>
-            </div>
+            {detectedRootName && (
+              <div className="sm:col-span-12">
+                <label
+                  className={`inline-flex items-center gap-2 text-xs cursor-pointer ${t.text}`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={stripRootFolder}
+                    onChange={(e) => setStripRootFolder(e.target.checked)}
+                    className="accent-emerald-500"
+                  />
+                  선택한 최상위 폴더명({detectedRootName}/) 제외 (예: {detectedRootName}/core/config.py → core/config.py)
+                </label>
+              </div>
+            )}
           </div>
 
-          {/* 스캔 결과 목록 */}
+          {/* 스캔 비교 결과 목록 */}
           {candidates.length > 0 && (
-            <div className={`${t.inputBg} border ${t.border} rounded-xl overflow-hidden`}>
+            <div
+              className={`${t.inputBg} border ${t.border} rounded-xl overflow-hidden`}
+            >
               <div
                 className={`${t.panelAltBg} border-b ${t.border} px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]`}
               >
                 <span className={t.textBright}>
-                  스캔 {candidates.length}건 (선택{' '}
+                  스캔 {candidates.length}건 (동기화 선택{' '}
                   <strong>{selectedCandidates.length}건</strong>
                   {skippedCount > 0 ? ` · 자동 제외 ${skippedCount}건` : ''})
                 </span>
@@ -1925,16 +1768,16 @@ function FolderImportModal({
             </button>
             <button
               type="button"
-              disabled={isImporting || selectedCandidates.length === 0}
-              onClick={handleImportSubmit}
+              disabled={isSyncing || selectedCandidates.length === 0}
+              onClick={handleSyncSubmit}
               className={`inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-black ${t.accentBg} ${t.accentHoverBg} ${t.accentText} rounded-lg cursor-pointer disabled:opacity-40`}
             >
-              {isImporting ? (
+              {isSyncing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
                 <Save className="w-3.5 h-3.5" />
               )}
-              IMPORT SELECTED ({selectedCandidates.length})
+              SYNC SELECTED ({selectedCandidates.length})
             </button>
           </div>
         </div>

@@ -13,6 +13,7 @@ import {
   AlertCircle,
   Monitor,
   FolderKanban,
+  FolderInput,
   List,
   Layers,
   ChevronDown,
@@ -22,6 +23,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import ProgramFormModal from '@/components/programs/ProgramFormModal';
+import ProgramFolderImportModal from '@/components/programs/ProgramFolderImportModal';
 import ProgramDetailModal, {
   type ProgramDetailTab,
 } from '@/components/programs/ProgramDetailModal';
@@ -82,6 +84,7 @@ export default function ProgramsPage() {
   const [detailInitialTab, setDetailInitialTab] =
     useState<ProgramDetailTab>('info');
   const [formOpen, setFormOpen] = useState(false);
+  const [folderImportOpen, setFolderImportOpen] = useState(false);
   const [editingProgram, setEditingProgram] =
     useState<ProgramSummaryItem | null>(null);
 
@@ -466,7 +469,9 @@ export default function ProgramsPage() {
                       </span>
                     </>
                   ) : (
-                    <span className={`text-[10px] ${t.textDim} opacity-60 hover:opacity-100`}>
+                    <span
+                      className={`text-[10px] ${t.textDim} opacity-60 hover:opacity-100`}
+                    >
                       + CODE
                     </span>
                   )}
@@ -594,7 +599,7 @@ export default function ProgramsPage() {
           />
 
           <div className="relative z-20 p-4 sm:p-6 space-y-5">
-            {/* CLI 프롬프트 헤더 + 뷰 전환 + [+ NEW PROGRAM] */}
+            {/* CLI 프롬프트 헤더 + 뷰 전환 + [IMPORT FOLDER] + [NEW PROGRAM] */}
             <header
               className={`flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b ${t.border}`}
             >
@@ -647,6 +652,17 @@ export default function ProgramsPage() {
                   </button>
                 </div>
 
+                {/* 원스톱 로컬 폴더 임포트 */}
+                <button
+                  type="button"
+                  onClick={() => setFolderImportOpen(true)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-bold rounded-lg border ${t.borderStrong} ${t.textBright} hover:bg-white/10 shadow-sm cursor-pointer transition-colors`}
+                  title="로컬 프로젝트 폴더를 선택해 새 프로그램과 디렉터리 트리를 한 번에 등록"
+                >
+                  <FolderInput className="w-4 h-4" /> IMPORT FOLDER
+                </button>
+
+                {/* 수동 새 프로그램 등록 */}
                 <button
                   type="button"
                   onClick={() => {
@@ -841,11 +857,34 @@ export default function ProgramsPage() {
               </section>
             ) : filteredPrograms.length === 0 ? (
               <section
-                className={`${t.panelBg} border ${t.border} rounded-xl py-16 px-4 text-center text-xs font-bold ${t.textDim}`}
+                className={`${t.panelBg} border ${t.border} rounded-xl py-16 px-4 text-center space-y-3`}
               >
-                {programs.length === 0
-                  ? '등록된 프로그램이 없습니다. 우측 상단 [+ NEW PROGRAM]으로 첫 프로그램을 등록하세요.'
-                  : '현재 필터/검색 조건에 일치하는 프로그램이 없습니다.'}
+                <p className={`text-xs font-bold ${t.textDim}`}>
+                  {programs.length === 0
+                    ? '등록된 프로그램이 없습니다. 로컬 폴더를 통째로 올리거나 새 프로그램을 직접 등록해 보세요.'
+                    : '현재 필터/검색 조건에 일치하는 프로그램이 없습니다.'}
+                </p>
+                {programs.length === 0 && (
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setFolderImportOpen(true)}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border ${t.borderStrong} ${t.textBright} hover:bg-white/10 text-xs font-bold cursor-pointer`}
+                    >
+                      <FolderInput className="w-4 h-4" /> 로컬 폴더로 바로 등록
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingProgram(null);
+                        setFormOpen(true);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg ${t.accentBg} ${t.accentHoverBg} ${t.accentText} text-xs font-black cursor-pointer`}
+                    >
+                      <Plus className="w-4 h-4" /> 수동으로 새 프로그램 등록
+                    </button>
+                  </div>
+                )}
               </section>
             ) : viewMode === 'list' ? (
               <section
@@ -898,7 +937,9 @@ export default function ProgramsPage() {
                           )}
                         </div>
 
-                        <div className={`flex items-center gap-3 text-[11px] ${t.textDim}`}>
+                        <div
+                          className={`flex items-center gap-3 text-[11px] ${t.textDim}`}
+                        >
                           <span>
                             PROGRAMS:{' '}
                             <strong className={t.textBright}>
@@ -930,7 +971,7 @@ export default function ProgramsPage() {
                 DISPLAYING {filteredPrograms.length} / {programs.length} PROGRAMS
               </span>
               <span>
-                TIP: 행을 클릭하면 상세 터미널이 열리고, CODE 셀을 클릭하면 디렉터리 트리 소스 탐색기로 바로 이동합니다.
+                TIP: 신규 프로젝트 폴더는 [IMPORT FOLDER]로 한 번에 올리고, 기존 프로그램 업데이트는 상세 창의 [SYNC FOLDER]를 이용하세요.
               </span>
             </footer>
           </div>
@@ -957,7 +998,7 @@ export default function ProgramsPage() {
         />
       )}
 
-      {/* 2. 프로그램 등록 / 편집 / 삭제 모달 */}
+      {/* 2. 프로그램 수동 등록 / 편집 / 삭제 모달 */}
       {formOpen && (
         <ProgramFormModal
           crtTheme={crtTheme}
@@ -982,6 +1023,26 @@ export default function ProgramsPage() {
             setToastMsg(msg);
             if (detailProgramId === deletedId) setDetailProgramId(null);
             fetchAll();
+          }}
+        />
+      )}
+
+      {/* 3. 로컬 폴더 원스톱 신규 프로그램 등록 모달 */}
+      {folderImportOpen && (
+        <ProgramFolderImportModal
+          crtTheme={crtTheme}
+          projects={projects}
+          defaultProjectId={
+            projectFilter !== 'ALL' && projectFilter !== '__UNLINKED__'
+              ? projectFilter
+              : ''
+          }
+          onClose={() => setFolderImportOpen(false)}
+          onCreated={(savedId, msg) => {
+            setFolderImportOpen(false);
+            setToastMsg(msg);
+            fetchAll();
+            openProgramDetail(savedId, 'code');
           }}
         />
       )}
