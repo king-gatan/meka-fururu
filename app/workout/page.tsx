@@ -8,7 +8,7 @@ import {
   Dumbbell,
   BarChart3,
   Search,
-  FileEdit,
+  Pencil,
   Loader2,
   AlertCircle,
   MapPin,
@@ -46,6 +46,32 @@ type WorkoutDateGroup = {
   totalSets: number;
   totalDistanceKm: number;
 };
+
+function buildChipTooltip(row: WorkoutLogDetailRow): string {
+  const parts: string[] = [];
+  if (row.set_details.length > 0) {
+    const setsText = row.set_details
+      .map((s) => {
+        const prefix = s.is_warmup ? 'W ' : '';
+        const w =
+          s.weight_kg !== undefined
+            ? `${formatCleanNumber(s.weight_kg)}kg`
+            : '';
+        const sep =
+          s.weight_kg !== undefined && s.reps !== undefined ? '×' : '';
+        const r = s.reps !== undefined ? `${s.reps}회` : '';
+        const d = s.duration_sec !== undefined ? `${s.duration_sec}초` : '';
+        return `${prefix}${w}${sep}${r}${d}`;
+      })
+      .join(', ');
+    parts.push(`세트: ${setsText}`);
+  }
+  if (row.log_memo?.trim()) {
+    parts.push(`메모: ${row.log_memo.trim()}`);
+  }
+  parts.push('클릭하여 종목 상세·PR 보기');
+  return parts.join('\n');
+}
 
 export default function WorkoutPage() {
   const [todayStr, setTodayStr] = useState('');
@@ -318,7 +344,7 @@ export default function WorkoutPage() {
           </div>
         )}
 
-        {/* 운동 일시별 그룹 카드 리스트 */}
+        {/* 운동 일시별 컴팩트 카드 리스트 */}
         {isLoading ? (
           <section className="bg-white rounded-2xl border border-slate-200 shadow-sm py-20 text-center text-sm font-bold text-[#1b4d5c]">
             <span className="inline-flex items-center gap-2">
@@ -332,7 +358,7 @@ export default function WorkoutPage() {
               : '검색 조건에 일치하는 운동 기록이 없습니다.'}
           </section>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-3">
             {groupedByDate.map((group) => {
               const isToday = group.date === todayStr;
 
@@ -341,8 +367,8 @@ export default function WorkoutPage() {
                   key={group.date}
                   className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden"
                 >
-                  {/* 일자 헤더: 운동 일시 · 부위 · 장소 · 컨디션 · 당일 요약 · 빠른 추가 */}
-                  <div className="bg-[#eef4f6] border-b border-slate-200 px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2.5">
+                  {/* 일자 상단 바 (유지) */}
+                  <div className="bg-[#eef4f6] border-b border-slate-200 px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1.5 font-mono text-sm sm:text-base font-black text-[#1b4d5c]">
                         <Calendar className="w-4 h-4 shrink-0" />
@@ -424,140 +450,48 @@ export default function WorkoutPage() {
                     </div>
                   </div>
 
-                  {/* 해당 일자의 모든 운동 종목 리스트 */}
-                  <div className="overflow-x-auto">
-                    <table className="w-full border-collapse min-w-[700px] text-sm">
-                      <thead>
-                        <tr className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-extrabold text-slate-400">
-                          <th className="py-2 px-3 w-24 text-center">부위</th>
-                          <th className="py-2 px-4 text-left">운동 종목</th>
-                          <th className="py-2 px-4 text-left">
-                            수행 기록 (세트 · 거리 · 시간)
-                          </th>
-                          <th className="py-2 px-3 w-28 text-center">
-                            최고 중량
-                          </th>
-                          <th className="py-2 px-3 w-14 text-center">편집</th>
-                        </tr>
-                      </thead>
+                  {/* 본문: 운동 종목 (세트/거리) 1~2줄 컴팩트 칩 나열 */}
+                  <div className="px-4 sm:px-5 py-3 flex flex-wrap items-center gap-2">
+                    {group.logs.map((row) => {
+                      const metric = formatPrimaryMetric(row);
 
-                      <tbody className="divide-y divide-slate-100">
-                        {group.logs.map((row) => (
-                          <tr
-                            key={row.log_id}
-                            className="hover:bg-[#f6fafb] transition-colors align-middle"
+                      return (
+                        <div
+                          key={row.log_id}
+                          className="group inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1.5 rounded-xl bg-[#f8fafb] hover:bg-[#eef5f7] border border-slate-200 hover:border-[#1b4d5c]/40 transition-colors"
+                          title={buildChipTooltip(row)}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setDetailExerciseId(row.exercise_id)}
+                            className="inline-flex items-baseline gap-1 text-left cursor-pointer"
                           >
-                            {/* 운동 부위 */}
-                            <td className="py-2.5 px-3 text-center whitespace-nowrap">
-                              <span
-                                className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-extrabold border ${
-                                  BODY_PART_BADGE_CLASS[row.body_part_major]
-                                }`}
-                              >
-                                {row.body_part_major}
+                            <span className="text-xs sm:text-[13px] font-extrabold text-slate-900 group-hover:text-[#1b4d5c] group-hover:underline">
+                              {row.exercise_name}
+                            </span>
+                            {metric !== '-' && (
+                              <span className="text-xs font-bold text-[#1b4d5c]">
+                                ({metric})
                               </span>
-                            </td>
+                            )}
+                          </button>
 
-                            {/* 운동 종목 (클릭 -> 종목 상세 모달) */}
-                            <td className="py-2.5 px-4">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setDetailExerciseId(row.exercise_id)
-                                  }
-                                  className="font-black text-slate-900 hover:text-[#1b4d5c] hover:underline text-left cursor-pointer"
-                                  title="클릭하여 종목 상세·이미지·PR 보기"
-                                >
-                                  {row.exercise_name}
-                                </button>
-                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">
-                                  {row.equipment}
-                                </span>
-                                {row.rpe !== null && (
-                                  <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800">
-                                    RPE {row.rpe}
-                                  </span>
-                                )}
-                              </div>
-                              {row.log_memo?.trim() && (
-                                <p className="text-[11px] text-slate-400 mt-0.5 truncate max-w-[300px]">
-                                  {row.log_memo}
-                                </p>
-                              )}
-                            </td>
-
-                            {/* 수행 기록 (요약 + 세트 상세 칩) */}
-                            <td className="py-2.5 px-4">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-xs font-extrabold text-slate-800 whitespace-nowrap">
-                                  {formatPrimaryMetric(row)}
-                                </span>
-
-                                {row.set_details.length > 0 && (
-                                  <div className="flex flex-wrap gap-1">
-                                    {row.set_details.map((s, sIdx) => (
-                                      <span
-                                        key={sIdx}
-                                        className={`text-[11px] font-mono font-bold px-1.5 py-0.5 rounded border ${
-                                          s.is_warmup
-                                            ? 'bg-amber-50 border-amber-200 text-amber-800'
-                                            : 'bg-slate-50 border-slate-200 text-slate-600'
-                                        }`}
-                                      >
-                                        {s.is_warmup ? 'W ' : ''}
-                                        {s.weight_kg !== undefined
-                                          ? `${formatCleanNumber(s.weight_kg)}kg`
-                                          : ''}
-                                        {s.weight_kg !== undefined &&
-                                        s.reps !== undefined
-                                          ? '×'
-                                          : ''}
-                                        {s.reps !== undefined
-                                          ? `${s.reps}회`
-                                          : ''}
-                                        {s.duration_sec !== undefined
-                                          ? `${s.duration_sec}초`
-                                          : ''}
-                                      </span>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            </td>
-
-                            {/* 최고 중량 */}
-                            <td className="py-2.5 px-3 text-center font-mono text-xs font-extrabold text-[#1b4d5c] whitespace-nowrap">
-                              {row.max_weight_kg !== null &&
-                              row.max_weight_kg > 0 ? (
-                                `${formatCleanNumber(row.max_weight_kg)}kg`
-                              ) : (
-                                <span className="text-slate-300 font-sans">
-                                  -
-                                </span>
-                              )}
-                            </td>
-
-                            {/* 편집 버튼 */}
-                            <td className="py-2.5 px-3 text-center">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditLogId(row.log_id);
-                                  setFormDefaultDate(row.workout_date);
-                                  setWorkoutFormOpen(true);
-                                }}
-                                className="p-1.5 rounded-lg bg-white border border-slate-200 hover:border-[#1b4d5c] hover:bg-[#1b4d5c] hover:text-white text-slate-500 transition-colors cursor-pointer"
-                                title="운동 기록 편집"
-                                aria-label={`${row.exercise_name} 기록 편집`}
-                              >
-                                <FileEdit className="w-3.5 h-3.5" />
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditLogId(row.log_id);
+                              setFormDefaultDate(row.workout_date);
+                              setWorkoutFormOpen(true);
+                            }}
+                            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-[#1b4d5c] transition-colors cursor-pointer"
+                            title={`${row.exercise_name} 기록 편집`}
+                            aria-label={`${row.exercise_name} 기록 편집`}
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 </article>
               );
@@ -566,7 +500,7 @@ export default function WorkoutPage() {
         )}
 
         <p className="mt-3 text-[11px] font-semibold text-slate-400 text-right">
-          Tip: 운동 종목 이름을 클릭하면 종목 이미지·자세 팁·역대 PR 모달이 열리고, 각 행 우측 편집 버튼으로 기록을 수정·삭제할 수 있습니다.
+          Tip: 종목을 클릭하면 종목 이미지·자세 팁·역대 PR 모달이 열리고, 각 종목 우측 연필 아이콘으로 해당 기록을 편집·삭제할 수 있습니다.
         </p>
       </div>
 
