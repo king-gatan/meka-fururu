@@ -24,6 +24,7 @@ import {
   PROGRAM_LANGUAGES,
   CODE_LANGUAGES,
   normalizeCodeFilePath,
+  isBoilerplateConfigFile,
   detectLanguageFromFileName,
   detectPrimaryLanguageFromFiles,
   guessEntryFileId,
@@ -44,6 +45,7 @@ type NewImportCandidate = {
   language: CodeLanguage;
   sourceCode: string;
   lineCount: number;
+  isConfig: boolean;
   selected: boolean;
   isEntry: boolean;
 };
@@ -123,7 +125,7 @@ export default function ProgramFolderImportModal({
     if (scanned.length === 0) {
       setEntryRawId(null);
       setErrorMsg(
-        '임포트 가능한 텍스트 소스 파일을 찾지 못했습니다. (바이너리·빈 파일·제외 폴더 제외)'
+        '임포트 가능한 텍스트 소스 파일을 찾지 못했습니다. (바이너리·임시·빈 파일·제외 폴더 제외)'
       );
       return;
     }
@@ -161,10 +163,11 @@ export default function ProgramFolderImportModal({
         const finalPath = normalizeCodeFilePath(rel);
         if (!finalPath) return null;
 
+        const isConfig = isBoilerplateConfigFile(finalPath);
         const selected =
           selectedMap[rf.rawRelativePath] !== undefined
             ? selectedMap[rf.rawRelativePath]
-            : true;
+            : !isConfig;
 
         return {
           id: rf.rawRelativePath,
@@ -172,6 +175,7 @@ export default function ProgramFolderImportModal({
           language: detectLanguageFromFileName(finalPath, fallbackLang),
           sourceCode: rf.content,
           lineCount: rf.lineCount,
+          isConfig,
           selected,
           isEntry: entryRawId === rf.rawRelativePath,
         };
@@ -192,10 +196,23 @@ export default function ProgramFolderImportModal({
     [candidates]
   );
 
+  const boilerplateCount = useMemo(
+    () => candidates.filter((c) => c.isConfig).length,
+    [candidates]
+  );
+
   const selectedTotalLines = useMemo(
     () => selectedCandidates.reduce((sum, c) => sum + c.lineCount, 0),
     [selectedCandidates]
   );
+
+  const selectCoreOnly = () => {
+    const next: Record<string, boolean> = {};
+    candidates.forEach((c) => {
+      next[c.id] = !c.isConfig;
+    });
+    setSelectedMap(next);
+  };
 
   const toggleAll = (checked: boolean) => {
     const next: Record<string, boolean> = {};
@@ -362,7 +379,7 @@ export default function ProgramFolderImportModal({
                 )}
               </div>
               <div className={`text-[11px] ${t.textDim}`}>
-                자동 제외: .git, node_modules, __pycache__, .venv, dist, build, 바이너리·512KB 초과 파일
+                자동 제외: .git, node_modules, __pycache__, .venv, .env*, .bak, next-env.d.ts, 바이너리 · 보일러플레이트 설정(CONFIG)은 기본 해제
               </div>
             </div>
 
@@ -546,13 +563,22 @@ export default function ProgramFolderImportModal({
                     {selectedCandidates.length}건 (
                     {selectedTotalLines.toLocaleString('ko-KR')}L)
                   </strong>
+                  {boilerplateCount > 0 ? ` · CONFIG ${boilerplateCount}건` : ''}
                   {skippedCount > 0 ? ` · 자동 제외 ${skippedCount}건` : ''}
                 </span>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => toggleAll(true)}
+                    onClick={selectCoreOnly}
                     className={`${t.textBright} hover:underline cursor-pointer`}
+                  >
+                    핵심만 선택
+                  </button>
+                  <span className={t.textDim}>|</span>
+                  <button
+                    type="button"
+                    onClick={() => toggleAll(true)}
+                    className={`${t.textDim} hover:underline cursor-pointer`}
                   >
                     전체선택
                   </button>
@@ -571,7 +597,9 @@ export default function ProgramFolderImportModal({
                 {candidates.map((item) => (
                   <div
                     key={item.id}
-                    className={`px-3.5 py-2 flex items-center justify-between gap-2 text-xs ${t.rowHover}`}
+                    className={`px-3.5 py-2 flex items-center justify-between gap-2 text-xs ${t.rowHover} ${
+                      !item.selected && item.isConfig ? 'opacity-60' : ''
+                    }`}
                   >
                     <label className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
                       <input
@@ -594,6 +622,14 @@ export default function ProgramFolderImportModal({
                     </label>
 
                     <div className="flex items-center gap-2 shrink-0 text-[10px]">
+                      {item.isConfig && (
+                        <span
+                          className="px-1.5 py-0.5 rounded bg-slate-800/90 border border-slate-600/70 text-slate-300 font-bold"
+                          title="보일러플레이트 설정 파일 (기본 체크 해제)"
+                        >
+                          CONFIG
+                        </span>
+                      )}
                       <button
                         type="button"
                         onClick={() =>

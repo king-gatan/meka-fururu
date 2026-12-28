@@ -40,6 +40,7 @@ import {
   normalizeCodeFilePath,
   splitCodeFilePath,
   joinCodeFilePath,
+  isBoilerplateConfigFile,
   scanFolderFileList,
   detectLanguageFromFileName,
   mapToHljsLanguage,
@@ -1339,6 +1340,7 @@ type SyncCandidate = {
   language: CodeLanguage;
   sourceCode: string;
   lineCount: number;
+  isConfig: boolean;
   status: 'new' | 'update' | 'unchanged';
   targetVersion: string;
   preserveEntryFlag: boolean;
@@ -1408,6 +1410,7 @@ function FolderSyncModal({
         const finalPath = joinCodeFilePath(targetPrefixDir, rel);
         if (!finalPath) return null;
 
+        const isConfig = isBoilerplateConfigFile(finalPath);
         const existing = existingGroupMap.get(finalPath);
         let status: SyncCandidate['status'] = 'new';
         let targetVersion = cleanInitVer;
@@ -1427,7 +1430,9 @@ function FolderSyncModal({
           }
         }
 
-        const defaultChecked = status !== 'unchanged';
+        // 수정된 추적 파일(update)은 기본 체크, 신규 보일러플레이트(new + isConfig)는 기본 해제
+        const defaultChecked =
+          status === 'update' || (status === 'new' && !isConfig);
         const selected =
           selectedMap[rf.rawRelativePath] !== undefined
             ? selectedMap[rf.rawRelativePath]
@@ -1439,6 +1444,7 @@ function FolderSyncModal({
           language: detectLanguageFromFileName(finalPath, fallbackLang),
           sourceCode: rf.content,
           lineCount: rf.lineCount,
+          isConfig,
           status,
           targetVersion,
           preserveEntryFlag,
@@ -1479,7 +1485,7 @@ function FolderSyncModal({
 
     if (scanned.length === 0) {
       setErrorMsg(
-        '동기화 가능한 텍스트 소스 파일을 찾지 못했습니다. (바이너리·빈 파일·제외 폴더 제외)'
+        '동기화 가능한 텍스트 소스 파일을 찾지 못했습니다. (바이너리·임시·빈 파일·제외 폴더 제외)'
       );
     }
   };
@@ -1488,6 +1494,14 @@ function FolderSyncModal({
     () => candidates.filter((c) => c.selected),
     [candidates]
   );
+
+  const selectRecommended = () => {
+    const next: Record<string, boolean> = {};
+    candidates.forEach((c) => {
+      next[c.id] = c.status === 'update' || (c.status === 'new' && !c.isConfig);
+    });
+    setSelectedMap(next);
+  };
 
   const toggleAll = (checked: boolean) => {
     const next: Record<string, boolean> = {};
@@ -1588,7 +1602,7 @@ function FolderSyncModal({
                 로컬 폴더를 선택하면 기존 스냅샷과 비교해 신규·수정된 파일만 선별합니다.
               </div>
               <div className={`text-[11px] ${t.textDim}`}>
-                내용이 동일한 파일(SAME)은 자동 제외되며, 수정된 파일은 다음 버전으로 자동 증가합니다.
+                자동 제외: .env*, .bak, next-env.d.ts, 바이너리 · 동일 파일(SAME) 스킵 · 신규 CONFIG는 기본 해제
               </div>
             </div>
 
@@ -1688,10 +1702,18 @@ function FolderSyncModal({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => toggleAll(true)}
+                    onClick={selectRecommended}
                     className={`${t.textBright} hover:underline cursor-pointer`}
                   >
-                    변경분 전체선택
+                    핵심 변경분
+                  </button>
+                  <span className={t.textDim}>|</span>
+                  <button
+                    type="button"
+                    onClick={() => toggleAll(true)}
+                    className={`${t.textDim} hover:underline cursor-pointer`}
+                  >
+                    변경분 전체
                   </button>
                   <span className={t.textDim}>|</span>
                   <button
@@ -1709,7 +1731,11 @@ function FolderSyncModal({
                   <label
                     key={item.id}
                     className={`px-3.5 py-2 flex items-center justify-between gap-2 text-xs cursor-pointer ${t.rowHover} ${
-                      item.status === 'unchanged' ? 'opacity-50' : ''
+                      item.status === 'unchanged'
+                        ? 'opacity-45'
+                        : !item.selected && item.isConfig
+                        ? 'opacity-65'
+                        : ''
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -1731,6 +1757,14 @@ function FolderSyncModal({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0 text-[10px]">
+                      {item.isConfig && (
+                        <span
+                          className="px-1.5 py-0.5 rounded bg-slate-800/90 border border-slate-600/70 text-slate-300 font-bold"
+                          title="보일러플레이트 설정 파일"
+                        >
+                          CONFIG
+                        </span>
+                      )}
                       <span className={t.textDim}>{item.language}</span>
                       <span className={t.textDim}>{item.lineCount}L</span>
                       {item.status === 'new' && (
