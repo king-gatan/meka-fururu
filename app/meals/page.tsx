@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -17,6 +17,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Image as ImageIcon,
+  Camera,
   FileEdit,
   Loader2,
   AlertCircle,
@@ -75,7 +76,10 @@ export default function MealsPage() {
   const [duplicateSeed, setDuplicateSeed] = useState<DuplicateSeed | null>(
     null
   );
+  const [photoSeedFiles, setPhotoSeedFiles] = useState<File[]>([]);
   const [formDefaultDate, setFormDefaultDate] = useState('');
+
+  const quickPhotoInputRef = useRef<HTMLInputElement>(null);
 
   // 클라이언트 마운트 시 KST 오늘 날짜/월 초기화
   useEffect(() => {
@@ -261,13 +265,24 @@ export default function MealsPage() {
   const openNewMealModal = (dateOverride?: string) => {
     setEditingMeal(null);
     setDuplicateSeed(null);
+    setPhotoSeedFiles([]);
     setFormDefaultDate(dateOverride || todayStr || getLocalDateString(0));
+    setFormOpen(true);
+  };
+
+  const handleQuickPhotoSelected = (files: File[]) => {
+    if (files.length === 0) return;
+    setEditingMeal(null);
+    setDuplicateSeed(null);
+    setPhotoSeedFiles(files);
+    setFormDefaultDate(todayStr || getLocalDateString(0));
     setFormOpen(true);
   };
 
   const openEditMealModal = (target: MealItem) => {
     setDetailMealId(null);
     setDuplicateSeed(null);
+    setPhotoSeedFiles([]);
     setEditingMeal(target);
     setFormDefaultDate(target.meal_date);
     setFormOpen(true);
@@ -276,6 +291,7 @@ export default function MealsPage() {
   const openDuplicateTodayModal = (source: MealItem) => {
     setDetailMealId(null);
     setEditingMeal(null);
+    setPhotoSeedFiles([]);
     setDuplicateSeed({
       meal_type: source.meal_type,
       source_type: source.source_type,
@@ -366,6 +382,28 @@ export default function MealsPage() {
                 <Table2 className="w-3.5 h-3.5" /> 하루 식단표
               </button>
             </div>
+
+            {/* 원클릭 사진 AI 기록 */}
+            <input
+              ref={quickPhotoInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={(e) => {
+                const picked = Array.from(e.target.files || []);
+                e.target.value = '';
+                handleQuickPhotoSelected(picked);
+              }}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => quickPhotoInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-extrabold rounded-2xl bg-[#fcf8f1] hover:bg-[#efe6d6] text-[#2f5828] border border-[#b6d2b0] shadow-xs cursor-pointer transition-colors"
+              title="식탁 사진 1~6장을 선택해 AI로 메뉴와 식사 시각 자동 입력"
+            >
+              <Camera className="w-4 h-4 text-emerald-600" /> 사진으로 기록
+            </button>
 
             <button
               type="button"
@@ -617,7 +655,7 @@ export default function MealsPage() {
                   <Salad className="w-10 h-10 text-[#c9b497] mx-auto" />
                   <p className="text-sm font-bold text-stone-400">
                     {meals.length === 0
-                      ? '아직 기록된 식단이 없습니다. 우측 상단 [식단 기록] 버튼으로 첫 끼니를 남겨보세요.'
+                      ? '아직 기록된 식단이 없습니다. 우측 상단 [사진으로 기록] 또는 [식단 기록] 버튼으로 첫 끼니를 남겨보세요.'
                       : '현재 검색 · 필터 조건에 해당하는 식단이 없습니다.'}
                   </p>
                 </div>
@@ -925,17 +963,20 @@ export default function MealsPage() {
         <MealFormModal
           initialMeal={editingMeal}
           duplicateSeed={duplicateSeed}
+          initialPhotoFiles={photoSeedFiles}
           defaultDate={formDefaultDate}
           suggestions={suggestions}
           onClose={() => {
             setFormOpen(false);
             setEditingMeal(null);
             setDuplicateSeed(null);
+            setPhotoSeedFiles([]);
           }}
           onSaved={(msg) => {
             setFormOpen(false);
             setEditingMeal(null);
             setDuplicateSeed(null);
+            setPhotoSeedFiles([]);
             setToastMsg(msg);
             fetchAllMealData();
           }}
