@@ -202,6 +202,15 @@ export const SETUP_MEASUREMENT_TEMPLATE = {
   하의: { 총장: 103, 허리단면: 41, 허벅지단면: 33, 밑위: 29, 밑단단면: 21 },
 };
 
+/** 착용 계절을 항상 봄 -> 여름 -> 가을 -> 겨울 순으로 중복 제거 및 정렬 */
+export function sortSeasons(
+  seasons: readonly string[] | null | undefined
+): FashionSeason[] {
+  if (!Array.isArray(seasons) || seasons.length === 0) return [];
+  const set = new Set(seasons);
+  return FASHION_SEASONS.filter((s) => set.has(s));
+}
+
 export function toNum(val: unknown): number | null {
   if (val === null || val === undefined || val === '') return null;
   const n = Number(val);
@@ -258,9 +267,7 @@ export function hasNestedMeasurements(
   m: Record<string, unknown> | null | undefined
 ): boolean {
   if (!m || typeof m !== 'object' || Array.isArray(m)) return false;
-  return Object.values(m).some(
-    (v) => v !== null && typeof v === 'object'
-  );
+  return Object.values(m).some((v) => v !== null && typeof v === 'object');
 }
 
 /** 카드/테이블 미리보기용 실측 1줄 요약 */
@@ -307,9 +314,9 @@ export function normalizeFashionRow(
     category: raw.category as FashionCategory,
     sub_category:
       typeof raw.sub_category === 'string' ? raw.sub_category : null,
-    seasons: Array.isArray(raw.seasons)
-      ? (raw.seasons as FashionSeason[])
-      : [],
+    seasons: sortSeasons(
+      Array.isArray(raw.seasons) ? (raw.seasons as string[]) : []
+    ),
     name: String(raw.name || ''),
     brand: typeof raw.brand === 'string' ? raw.brand : null,
     colors: Array.isArray(raw.colors)

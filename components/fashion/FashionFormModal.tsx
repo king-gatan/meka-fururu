@@ -33,6 +33,7 @@ import {
   SEASON_META,
   MEASUREMENT_PRESETS,
   SETUP_MEASUREMENT_TEMPLATE,
+  sortSeasons,
   getLocalDateString,
   isValidFourDigitDate,
   makeSafeDeletedAt,
@@ -83,6 +84,15 @@ function rowsToMeasurementObject(rows: MeasureRow[]): Record<string, unknown> {
   return out;
 }
 
+/** '면(70)', '폴리에스터(30%)', '울 80%' 등에서 기본 소재명만 추출 */
+function extractBaseMaterial(token: string): string {
+  return token
+    .trim()
+    .replace(/\s*\([^)]*\)\s*$/, '')
+    .replace(/\s*\d+(?:\.\d+)?\s*%?\s*$/, '')
+    .trim();
+}
+
 export default function FashionFormModal({
   initialItem,
   defaultStatus,
@@ -100,8 +110,8 @@ export default function FashionFormModal({
   const [subCategory, setSubCategory] = useState(
     initialItem?.sub_category || ''
   );
-  const [seasons, setSeasons] = useState<FashionSeason[]>(
-    initialItem?.seasons || []
+  const [seasons, setSeasons] = useState<FashionSeason[]>(() =>
+    sortSeasons(initialItem?.seasons || [])
   );
 
   const [name, setName] = useState(initialItem?.name || '');
@@ -177,7 +187,9 @@ export default function FashionFormModal({
 
   const toggleSeason = (s: FashionSeason) => {
     setSeasons((prev) =>
-      prev.includes(s) ? prev.filter((item) => item !== s) : [...prev, s]
+      sortSeasons(
+        prev.includes(s) ? prev.filter((item) => item !== s) : [...prev, s]
+      )
     );
   };
 
@@ -195,6 +207,19 @@ export default function FashionFormModal({
       ? list.filter((s) => s !== token)
       : [...list, token];
     setter(next.join(', '));
+  };
+
+  /** 혼용률 표기(예: 면(70), 폴리에스터(30))를 고려한 소재 칩 토글 */
+  const toggleMaterialChip = (material: string) => {
+    const list = materialsText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const exists = list.some((item) => extractBaseMaterial(item) === material);
+    const next = exists
+      ? list.filter((item) => extractBaseMaterial(item) !== material)
+      : [...list, material];
+    setMaterialsText(next.join(', '));
   };
 
   const handleToggleMeasureMode = (nextMode: 'kv' | 'json') => {
@@ -254,15 +279,14 @@ export default function FashionFormModal({
       return setErrorMsg('아이템명을 입력해 주세요.');
     }
 
-    // 가격 검증
+    // 가격 검증 (1원 단위 정수 허용)
     let parsedPrice: number | null = null;
     if (priceKrw.trim()) {
       const cleaned = priceKrw.replace(/,/g, '').trim();
-      const num = Number.parseInt(cleaned, 10);
-      if (Number.isNaN(num) || num < 0) {
+      if (!/^\d+$/.test(cleaned)) {
         return setErrorMsg('가격은 0 이상의 원 단위 정수로 입력하세요.');
       }
-      parsedPrice = num;
+      parsedPrice = Number.parseInt(cleaned, 10);
     }
 
     // 날짜 검증
@@ -347,7 +371,7 @@ export default function FashionFormModal({
       status: finalStatus,
       category,
       sub_category: subCategory.trim() || null,
-      seasons,
+      seasons: sortSeasons(seasons),
       name: trimmedName,
       brand: brand.trim() || null,
       colors,
@@ -423,10 +447,10 @@ export default function FashionFormModal({
       .map((s) => s.trim())
       .filter(Boolean)
   );
-  const activeMaterialSet = new Set(
+  const activeMaterialBaseSet = new Set(
     materialsText
       .split(',')
-      .map((s) => s.trim())
+      .map((s) => extractBaseMaterial(s))
       .filter(Boolean)
   );
   const activeTagSet = new Set(
@@ -539,7 +563,7 @@ export default function FashionFormModal({
             {/* 계절 & 소분류 */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
               <div className="sm:col-span-6">
-                <label className={labelCls}>착용 계절 (복수 선택)</label>
+                <label className={labelCls}>착용 계절 (복수 선택 · 봄→겨울 자동 정렬)</label>
                 <div className="flex flex-wrap gap-1.5">
                   {FASHION_SEASONS.map((s) => {
                     const active = seasons.includes(s);
@@ -688,12 +712,12 @@ export default function FashionFormModal({
               </div>
 
               <div>
-                <label className={labelCls}>주요 소재 (쉼표 구분, 선택)</label>
+                <label className={labelCls}>주요 소재 (쉼표 구분, 혼용률 표기 가능)</label>
                 <input
                   type="text"
                   value={materialsText}
                   onChange={(e) => setMaterialsText(e.target.value)}
-                  placeholder="예: 울, 나일론"
+                  placeholder="예: 면(70), 폴리에스터(30) 또는 울, 나일론"
                   className={inputCls}
                 />
                 <div className="mt-1.5 flex flex-wrap gap-1">
@@ -701,11 +725,9 @@ export default function FashionFormModal({
                     <button
                       key={mat}
                       type="button"
-                      onClick={() =>
-                        toggleCommaChip(materialsText, setMaterialsText, mat)
-                      }
+                      onClick={() => toggleMaterialChip(mat)}
                       className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
-                        activeMaterialSet.has(mat)
+                        activeMaterialBaseSet.has(mat)
                           ? 'bg-[#234737] text-white border-[#234737]'
                           : 'bg-[#faf6ef] text-stone-600 border-[#e0d2bc]'
                       }`}
@@ -847,10 +869,10 @@ export default function FashionFormModal({
                 <input
                   type="number"
                   min={0}
-                  step={100}
+                  step={1}
                   value={priceKrw}
                   onChange={(e) => setPriceKrw(e.target.value)}
-                  placeholder="예: 129000"
+                  placeholder="예: 129900"
                   className={`${inputCls} font-mono font-bold`}
                 />
               </div>
