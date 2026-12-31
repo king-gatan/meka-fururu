@@ -130,6 +130,7 @@ export default function MealFormModal({
   const [prevDateTimeBackup, setPrevDateTimeBackup] = useState<{
     date: string;
     time: string;
+    mealType: MealType;
   } | null>(null);
 
   const photoInputRef = useRef<HTMLInputElement>(null);
@@ -255,7 +256,7 @@ export default function MealFormModal({
     [photoHint, suggestions]
   );
 
-  // 사진 파일 큐에 추가 (리사이징 + EXIF/파일 시각 추출)
+  // 사진 파일 큐에 추가 (리사이징 + EXIF/파일 시각 추출 + 끼니 자동 연동)
   const addPhotoFiles = useCallback(
     async (
       files: File[],
@@ -312,16 +313,17 @@ export default function MealFormModal({
       const mergedPhotos = [...photos, ...prepared];
       setPhotos(mergedPhotos);
 
-      // 사진 촬영/수정 시각 자동 제안 (신규 모드에서는 자동 반영 + 되돌리기 지원)
+      // 사진 촬영/수정 시각 기반 날짜·시각·끼니 자동 제안 (신규 모드 자동 반영 + 되돌리기 지원)
       const earliestTs = pickEarliestPhotoTimestamp(mergedPhotos);
       if (earliestTs) {
         setDetectedTimestamp(earliestTs);
         if (!isEdit) {
-          setPrevDateTimeBackup((prev) =>
-            prev ?? { date: mealDate, time: mealTime }
+          setPrevDateTimeBackup(
+            (prev) => prev ?? { date: mealDate, time: mealTime, mealType }
           );
           setMealDate(earliestTs.date);
           setMealTime(earliestTs.time);
+          setMealType(guessDefaultMealType(earliestTs.time));
         }
       }
 
@@ -329,7 +331,7 @@ export default function MealFormModal({
         await runPhotoAnalysis(mergedPhotos);
       }
     },
-    [photos, isEdit, mealDate, mealTime, runPhotoAnalysis]
+    [photos, isEdit, mealDate, mealTime, mealType, runPhotoAnalysis]
   );
 
   // 메인 페이지 [사진으로 기록] 버튼으로 전달된 초기 사진 자동 준비 & 분석
@@ -392,15 +394,19 @@ export default function MealFormModal({
 
   const handleApplyDetectedTimestamp = () => {
     if (!detectedTimestamp) return;
-    setPrevDateTimeBackup((prev) => prev ?? { date: mealDate, time: mealTime });
+    setPrevDateTimeBackup(
+      (prev) => prev ?? { date: mealDate, time: mealTime, mealType }
+    );
     setMealDate(detectedTimestamp.date);
     setMealTime(detectedTimestamp.time);
+    setMealType(guessDefaultMealType(detectedTimestamp.time));
   };
 
   const handleRestoreDateTime = () => {
     if (!prevDateTimeBackup) return;
     setMealDate(prevDateTimeBackup.date);
     setMealTime(prevDateTimeBackup.time);
+    setMealType(prevDateTimeBackup.mealType);
     setPrevDateTimeBackup(null);
   };
 
@@ -703,6 +709,10 @@ export default function MealFormModal({
     onSaved(`${initialMeal.meal_date} ${initialMeal.meal_type} 식단이 삭제되었습니다.`);
   };
 
+  const detectedMealType = detectedTimestamp
+    ? guessDefaultMealType(detectedTimestamp.time)
+    : null;
+
   const previewUrls = imageUrlsText
     .split('\n')
     .map((u) => u.trim())
@@ -902,7 +912,7 @@ export default function MealFormModal({
               </div>
             )}
 
-            {/* 감지된 사진 촬영/파일 시각 안내 */}
+            {/* 감지된 사진 촬영/파일 시각 및 끼니 안내 */}
             {detectedTimestamp && (
               <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-white/85 border border-[#cde0c6] text-[11px]">
                 <span className="inline-flex items-center gap-1.5 font-bold text-[#355d2f]">
@@ -914,7 +924,12 @@ export default function MealFormModal({
                   <span className="font-mono font-extrabold">
                     {detectedTimestamp.date} {detectedTimestamp.time}
                   </span>
-                  {!isEdit && ' (날짜·시각에 자동 반영됨)'}
+                  {detectedMealType && (
+                    <span className="font-extrabold text-emerald-800">
+                      · {detectedMealType}
+                    </span>
+                  )}
+                  {!isEdit && ' (날짜·시각·끼니 자동 반영됨)'}
                 </span>
 
                 <div className="flex items-center gap-2">
@@ -924,7 +939,7 @@ export default function MealFormModal({
                       onClick={handleApplyDetectedTimestamp}
                       className="font-extrabold text-emerald-700 hover:underline cursor-pointer"
                     >
-                      날짜·시각에 적용
+                      날짜·시각·끼니 적용
                     </button>
                   )}
                   {prevDateTimeBackup && (
@@ -1172,7 +1187,10 @@ export default function MealFormModal({
               <div className="relative flex-1">
                 <input
                   type="text"
-                  autoFocus={!isEdit && (!initialPhotoFiles || initialPhotoFiles.length === 0)}
+                  autoFocus={
+                    !isEdit &&
+                    (!initialPhotoFiles || initialPhotoFiles.length === 0)
+                  }
                   value={menuInput}
                   onChange={(e) => setMenuInput(e.target.value)}
                   onKeyDown={(e) => {

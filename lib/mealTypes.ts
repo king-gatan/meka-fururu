@@ -132,9 +132,10 @@ export const SOURCE_TYPE_META: Record<MealSourceType, string> = {
   기타: 'bg-stone-100 text-stone-700 border-stone-300',
 };
 
-/** 현재 시각 기준 기본 끼니 추천 */
-export function guessDefaultMealType(): MealType {
-  const h = new Date().getHours();
+/** 지정 시각(HH:MM) 또는 현재 시각 기준 기본 끼니 추천 */
+export function guessDefaultMealType(timeStr?: string | null): MealType {
+  const normalized = timeStr ? normalize24HourTime(timeStr) : null;
+  const h = normalized ? Number(normalized.slice(0, 2)) : new Date().getHours();
   if (h >= 5 && h < 10) return '아침';
   if (h >= 10 && h < 11) return '아점';
   if (h >= 11 && h < 15) return '점심';
